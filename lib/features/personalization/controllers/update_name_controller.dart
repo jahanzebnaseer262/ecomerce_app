@@ -53,13 +53,13 @@ class UpdateNameController extends GetxController {
       }
 
       Map<String, dynamic> name = {
-        'FirstName': firstName.text.trim(),
-        'LastName': lastName.text.trim()
+        'firstName': firstName.text.trim(),
+        'lastName': lastName.text.trim()
       };
 
       final id= supaBase.auth.currentUser?.id;
 
-      userRepository.updateUserDetails(id!, name);
+      await userRepository.updateUserDetails(id!, name);
 
       //update names
       userController.user.value.firstName= firstName.text.trim();

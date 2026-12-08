@@ -55,11 +55,15 @@ class AuthenticationRepository extends GetxController {
   Future<String?> signUpUser({
     required String email,
     required String password,
+    Map<String, dynamic>? profileData,
   }) async {
     try {
+      // profileData (names, username, phone) is stored with the account;
+      // a database trigger copies it into the 'users' table (supabase/setup.sql).
       final userCredential = await supaBase.auth.signUp(
         email: email,
         password: password,
+        data: profileData,
       );
 
       if (userCredential.user == null) {
