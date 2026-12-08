@@ -1,6 +1,4 @@
-import 'package:e_commerce/data/repositries/user/user_repository.dart';
 import 'package:e_commerce/features/authentication/screens/signup.widgets/verify_email.dart';
-import 'package:e_commerce/user_model.dart';
 import 'package:e_commerce/utils/network_manager/network_manager.dart';
 import 'package:e_commerce/utils/popups/full_screen_loader.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
@@ -56,24 +54,21 @@ class SignUpController extends GetxController {
             message:
                 'In order to create account you have to accept privacy policy');
         TFullScreenLoader.stopLoading();
+        return;
       }
 
-      // //Register user in the supabase authentication and save details
-      // final userCredential = await AuthenticationRepository.instance.signUpUser(
-      //   email: email.text.trim(),
-      //   password: password.text.trim(),
-      // );
-      //
-      // if (userCredential == null || userCredential.user == null) {
-      //   TFullScreenLoader.stopLoading();
-      //   TLoaders.errorSnackBar(title: 'Sign Up Failed', message: 'Unable to create user.');
-      //   return;
-      // }
-
-// ✅ Correct way to get user ID
+      // Register the user in Supabase Auth. The profile details travel with
+      // the sign-up request and a database trigger creates the 'users' row,
+      // so it works even before the email is confirmed (supabase/setup.sql).
       final String? userId = await AuthenticationRepository.instance.signUpUser(
         email: email.text.trim(),
         password: password.text.trim(),
+        profileData: {
+          'firstName': firstName.text.trim(),
+          'lastName': lastName.text.trim(),
+          'username': userName.text.trim(),
+          'phoneNumber': phoneNumber.text.trim(),
+        },
       );
 
       if (userId == null) {
@@ -81,21 +76,6 @@ class SignUpController extends GetxController {
         TLoaders.errorSnackBar(title: 'Sign Up Failed', message: 'Unable to create user.');
         return;
       }
-
-// ✅ Directly use `userId`
-      final newUser = UserModel(
-        id: userId,
-        username: userName.text.trim(),
-        email: email.text.trim(),
-        phoneNumber: phoneNumber.text.trim(),
-        firstName: firstName.text.trim(),
-        lastName: lastName.text.trim(),
-        profilePicture: '',
-      );
-
-// ✅ Save to Supabase
-      final userRepository = Get.put(UserRepository());
-      await userRepository.saveUserRecord(newUser);
 
 
 

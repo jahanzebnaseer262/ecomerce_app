@@ -6,6 +6,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/repositries/authentication/authentication_repositry.dart';
 import 'preferred_size_widgets/app.dart';
+import 'utils/constants/supabase_config.dart';
 Future<void> main() async{
   // initialize firebase
   // await Firebase.initializeApp(
@@ -20,8 +21,8 @@ Future<void> main() async{
   ///initialize local storage
   await GetStorage.init();
   await Supabase.initialize(
-    url: 'https://wnbyrajtmznlukhmgykj.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduYnlyYWp0bXpubHVraG1neWtqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg5MDg5OTEsImV4cCI6MjA1NDQ4NDk5MX0.0nWt1X6DwYq2jzGomFDoqOg-Y7PeK-DsQsm_mmF3brc',
+    url: SupabaseConfig.url,
+    anonKey: SupabaseConfig.anonKey,
   ).then((_) {
     Get.put(AuthenticationRepository());
   });

@@ -1,0 +1,168 @@
+-- =====================================================================
+-- E-commerce app: Supabase backend setup
+-- Run this once in your Supabase project: Dashboard -> SQL Editor ->
+-- New query -> paste this whole file -> Run.
+-- It is safe to run again: it skips anything that already exists.
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- 1. USERS (one profile row per signed-up account)
+-- Column names are camelCase in quotes because the app's UserModel
+-- reads them that way.
+-- ---------------------------------------------------------------------
+create table if not exists public.users (
+  id               uuid primary key references auth.users (id) on delete cascade,
+  "firstName"      text not null default '',
+  "lastName"       text not null default '',
+  username         text not null default '',
+  email            text not null default '',
+  "phoneNumber"    text not null default '',
+  "profilePicture" text not null default '',
+  created_at       timestamptz not null default now()
+);
+
+-- Row Level Security: nobody can touch a row unless a policy allows it.
+alter table public.users enable row level security;
+
+-- A signed-in user can read only their own profile.
+drop policy if exists "Users can read their own profile" on public.users;
+create policy "Users can read their own profile"
+  on public.users for select
+  to authenticated
+  using ((select auth.uid()) = id);
+
+-- A signed-in user can update only their own profile.
+drop policy if exists "Users can update their own profile" on public.users;
+create policy "Users can update their own profile"
+  on public.users for update
+  to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+-- Only these columns may be changed from the app (not id or email).
+revoke all on public.users from anon, authenticated;
+grant select on public.users to authenticated;
+grant update ("firstName", "lastName", username, "phoneNumber", "profilePicture")
+  on public.users to authenticated;
+
+-- No insert or delete policies on purpose:
+--  * rows are created by the trigger below when someone signs up;
+--  * rows are deleted automatically when the auth account is deleted.
+
+-- Create the profile row automatically when a new account signs up,
+-- using the details the app sends with the sign-up request.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.users (id, email, "firstName", "lastName", username, "phoneNumber")
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    left(coalesce(new.raw_user_meta_data ->> 'firstName', ''), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'lastName', ''), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'username', ''), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'phoneNumber', ''), 30)
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+-- Only the database itself should run this function.
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+
+-- ---------------------------------------------------------------------
+-- 2. CATEGORIES (shown on the Home screen)
+-- Anyone can read them; they are managed from the Supabase dashboard.
+-- ---------------------------------------------------------------------
+create table if not exists public.categories (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null,
+  image        text not null default '',
+  "isFeatured" boolean not null default false,
+  "parentId"   uuid references public.categories (id) on delete set null,
+  created_at   timestamptz not null default now()
+);
+
+alter table public.categories enable row level security;
+
+drop policy if exists "Anyone can read categories" on public.categories;
+create policy "Anyone can read categories"
+  on public.categories for select
+  to anon, authenticated
+  using (true);
+
+revoke all on public.categories from anon, authenticated;
+grant select on public.categories to anon, authenticated;
+
+-- Starter categories. "image" is a picture that already ships inside the app.
+insert into public.categories (name, image, "isFeatured")
+select v.name, v.image, true
+from (values
+  ('Sports',      'assets/icons/categories/icons8-bowling-64.png'),
+  ('Clothes',     'assets/icons/categories/icons8-tailors-dummy-64.png'),
+  ('Shoes',       'assets/icons/categories/icons8-shoes-64.png'),
+  ('Cosmetics',   'assets/icons/categories/icons8-cosmetics-64.png'),
+  ('Animals',     'assets/icons/categories/icons8-dog-heart-64.png'),
+  ('Toys',        'assets/icons/categories/icons8-wooden-toy-car-50.png'),
+  ('Furniture',   'assets/icons/categories/icons8-dining-chair-64.png'),
+  ('Jewelery',    'assets/icons/categories/icons8-sparkling-diamond-64.png'),
+  ('Electronics', 'assets/icons/categories/icons8-smartphone-64.png')
+) as v(name, image)
+where not exists (select 1 from public.categories c where c.name = v.name);
+
+
+-- ---------------------------------------------------------------------
+-- 3. FILE STORAGE
+--  * banners: promo images on the Home screen. Anyone can view; you
+--    upload them yourself in the dashboard.
+--  * uploads: profile pictures. Anyone with the link can view, but each
+--    user can only add or change files in their own folder (<user id>/...).
+-- Images only, 5 MB max per file.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('banners', 'banners', true, 5242880, array['image/jpeg', 'image/png', 'image/webp']),
+  ('uploads', 'uploads', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- The app lists the banners folder, which needs read permission on it.
+drop policy if exists "Anyone can list banners" on storage.objects;
+create policy "Anyone can list banners"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'banners');
+
+-- Profile pictures: a user can see, add and replace files only in their own folder.
+drop policy if exists "Users can read their own uploads" on storage.objects;
+create policy "Users can read their own uploads"
+  on storage.objects for select
+  to authenticated
+  using (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "Users can upload to their own folder" on storage.objects;
+create policy "Users can upload to their own folder"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "Users can replace their own uploads" on storage.objects;
+create policy "Users can replace their own uploads"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);

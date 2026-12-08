@@ -159,9 +159,22 @@ void deleteUserAccount() async {
 
       if (result == null) return; // User canceled
 
-      // Get file name & bytes
+      final userId = supaBase.auth.currentUser?.id;
+      if (userId == null) {
+        Get.snackbar("Error", "Please log in again to change your picture");
+        return;
+      }
+
+      // Get file name & bytes. Each user may only write inside their own
+      // folder (<user id>/...), enforced by the storage rules in supabase/setup.sql.
       final fileBytes = result.files.single.bytes;
-      final fileName = 'uploads/${DateTime.now().millisecondsSinceEpoch}.jpeg';
+      final ext = (result.files.single.extension ?? 'jpeg').toLowerCase();
+      final contentType = switch (ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => 'image/jpeg',
+      };
+      final fileName = '$userId/${DateTime.now().millisecondsSinceEpoch}.$ext';
 
       if (fileBytes == null) {
         Get.snackbar("Error", "Failed to read image data");
@@ -172,7 +185,7 @@ void deleteUserAccount() async {
       await supaBase.storage.from('uploads').uploadBinary(
         fileName,
         fileBytes,
-        fileOptions: const FileOptions(cacheControl: '3600', upsert: true),
+        fileOptions: FileOptions(cacheControl: '3600', contentType: contentType),
       );
 
       // ✅ Get Public URL AFTER uploading
@@ -181,10 +194,7 @@ void deleteUserAccount() async {
       // ✅ Save the URL to Supabase Table
       Map<String, dynamic> json = {'profilePicture': publicUrl};
 
-      final id = supaBase.auth.currentUser?.id;
-      if (id != null) {
-        await userRepository.updateSingleField(id, json);
-      }
+      await userRepository.updateSingleField(userId, json);
 
       // ✅ Update local state
       user.value.profilePicture = publicUrl;
