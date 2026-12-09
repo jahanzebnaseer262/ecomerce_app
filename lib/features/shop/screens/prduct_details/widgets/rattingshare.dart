@@ -5,7 +5,12 @@ import '../../../../../utils/constants/size.dart';
 class TRattingShare extends StatelessWidget {
   const TRattingShare({
     super.key,
+    this.rating = 0,
+    this.reviewsCount = 0,
   });
+
+  final double rating;
+  final int reviewsCount;
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +25,8 @@ class TRattingShare extends StatelessWidget {
             Text.rich(
                 TextSpan(
                     children: [
-                      TextSpan(text: '5.0',style: Theme.of(context).textTheme.bodyLarge ),
-                      const  TextSpan(text: '(199)')
+                      TextSpan(text: rating.toStringAsFixed(1),style: Theme.of(context).textTheme.bodyLarge ),
+                      TextSpan(text: ' ($reviewsCount)')
                     ]
                 )
             ),

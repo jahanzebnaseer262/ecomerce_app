@@ -2,23 +2,50 @@ import 'package:e_commerce/common/custom_shapes/containers/circular_container.da
 import 'package:e_commerce/common/widgets/texts/product_price.dart';
 import 'package:e_commerce/common/widgets/texts/product_title_texts.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/controllers/product_controller.dart';
+import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../common/chips/TChoiceChips.dart';
 import '../../../../../utils/constants/colors.dart';
 import '../../../../../utils/constants/size.dart';
-class TProductAttributes extends StatelessWidget {
-  const TProductAttributes({super.key});
+
+/// Product options (e.g. sizes). Picking one shows its price and stock.
+class TProductAttributes extends StatefulWidget {
+  const TProductAttributes({super.key, required this.product});
+
+  final ProductModel product;
+
+  @override
+  State<TProductAttributes> createState() => _TProductAttributesState();
+}
+
+class _TProductAttributesState extends State<TProductAttributes> {
+  /// Chosen value per option, e.g. {'Size': '42'}
+  final Map<String, String> selected = {};
+
+  ProductVariationModel? get selectedVariation {
+    if (selected.length != widget.product.attributeNames.length) return null;
+    for (final v in widget.product.variations) {
+      if (selected.entries.every((e) => v.attributes[e.key] == e.value)) return v;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final darkMode= THelperFunctions.isDarkMode(context);
+    final product = widget.product;
+    final variation = selectedVariation;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        //Selected Attributes prices and description
+        //Selected option: price and stock
+        if (variation != null) ...[
         TCircularContainer(
-backGroundColor: darkMode ? TColors.darkerGrey :TColors.white,
+backGroundColor: darkMode ? TColors.darkerGrey :TColors.grey,
+          radius: TSizes.md,
           padding:const EdgeInsets.all(TSizes.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -27,72 +54,59 @@ backGroundColor: darkMode ? TColors.darkerGrey :TColors.white,
               Row(
                 children: [
            const      TSectionHeading(
-                   text: 'Variations', showActionButton: false,),
+                   text: 'Variation', showActionButton: false,),
             const      SizedBox(width: TSizes.spaceBtwItems,),
              const     ProductTitle(title: 'Price:', smallSize: true,),
-                  Row(
-                    children: [
-                      Text('\$25',
+             const     SizedBox(width: TSizes.spaceBtwItems / 2,),
+                  if (variation.salePrice != null) ...[
+                      Text('\$${ProductController.formatPrice(variation.price)}',
                       style: Theme.of(context).textTheme.titleSmall!.apply(decoration:TextDecoration.lineThrough ),
-
                       ),
                 const      SizedBox(width: TSizes.spaceBtwItems,),
-                const      TProductPriceText(price: '20')
-                    ],
-                  )
+                  ],
+                  TProductPriceText(price: ProductController.formatPrice(variation.salePrice ?? variation.price))
                 ],
               ),
               Row(
                 children: [
-                const  ProductTitle(title: 'Stock', smallSize: true,),
-                  Text('In Stock', style: Theme.of(context).textTheme.titleMedium,)
+                const  ProductTitle(title: 'Stock:', smallSize: true,),
+                const  SizedBox(width: TSizes.spaceBtwItems / 2,),
+                  Text(variation.stock > 0 ? 'In Stock (${variation.stock})' : 'Out of Stock',
+                    style: Theme.of(context).textTheme.titleMedium,)
                 ],
               ),
-            const  ProductTitle(title: 'THis is the description of the product and it can go up to maximum 4 lines',
-              smallSize: true,
-                maxLines: 4,
-              )
             ],
           ),
         ),
      const   SizedBox(height: TSizes.spaceBtwItems,),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-         children: [
-           const TSectionHeading(text: 'Colors'),
-             const SizedBox(height: TSizes.spaceBtwItems/2, ),
-           Wrap(
-             spacing: 8,
-             children: [
-               TChoiceChip(text: 'Green', selected: true, onSelected: (value){},),
-               TChoiceChip(text: 'Blue', selected: false,onSelected: (value){}),
-               TChoiceChip(text: 'Yellow', selected: true,onSelected: (value){}),
-             ],
-           )
-
-         ],
-        ),
+        ],
+        //One row of chips per option (e.g. Size)
+        for (final name in product.attributeNames)
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          const  TSectionHeading(text: 'Size'),
-        const    SizedBox(height: TSizes.spaceBtwItems/2,),
+            TSectionHeading(text: name, showActionButton: false),
+            const SizedBox(height: TSizes.spaceBtwItems/2,),
             Wrap(
-
               spacing: 8,
               children: [
-                TChoiceChip(text: 'EU 34', selected: true,onSelected: (value){}),
-                TChoiceChip(text: 'EU 36', selected: true,onSelected: (value){}),
-                TChoiceChip(text: 'EU 38', selected: false,onSelected: (value){}),
+                for (final value in product.attributeValues(name))
+                  TChoiceChip(
+                    text: value,
+                    selected: selected[name] == value,
+                    onSelected: (on) => setState(() {
+                      if (on) {
+                        selected[name] = value;
+                      } else {
+                        selected.remove(name);
+                      }
+                    }),
+                  ),
               ],
             )
-
           ],
         )
       ],
-
     );
   }
 }
-
-

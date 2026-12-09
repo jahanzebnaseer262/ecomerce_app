@@ -1,5 +1,3 @@
-import 'package:e_commerce/common/product/cart/product_cart/product_card_vertical.dart';
-import 'package:e_commerce/common/widgets/layouts/grid_layout.dart';
 import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -22,11 +20,15 @@ class WishList extends StatelessWidget {
       body: SingleChildScrollView(
         child: Padding(
             padding: const EdgeInsets.all(TSizes.defaultSpace),
+        // Saving favourites comes with the shopping features (Phase 4)
         child: Column(
           children: [
-            TGridView(itemCount: 4, itemBuilder: (_, index){
-              return const TProductCartVertical();
-            })
+            const SizedBox(height: TSizes.spaceBtwSections * 2),
+            const Icon(Iconsax.heart, size: 64, color: Colors.red),
+            const SizedBox(height: TSizes.spaceBtwItems),
+            Text('Your wishlist is empty', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: TSizes.spaceBtwItems / 2),
+            Text('Tap + to browse products.', style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
 

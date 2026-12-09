@@ -1,4 +1,6 @@
 
+import 'package:e_commerce/features/shop/controllers/brand_controller.dart';
+import 'package:e_commerce/features/shop/controllers/category_controller.dart';
 import 'package:e_commerce/preferred_size_widgets/tabbar.dart';
 import 'package:flutter/material.dart';
 
@@ -21,21 +23,20 @@ import 'package:get/get.dart';
 class ShopScreen extends StatelessWidget {
   const ShopScreen({super.key});
 
-  /// Store tabs, one page each (see TCategoryTab).
-  static const List<String> categories = [
-    'Sports',
-    'Furniture',
-    'Electronics',
-    'Clothes',
-    'Cosmetics',
-  ];
-
   @override
   Widget build(BuildContext context) {
     final darkMode = THelperFunctions.isDarkMode(context);
-    final featuredBrands = tDemoBrands.take(4).toList();
+    final categoryController = Get.put(CategoryController());
+    final brandController = Get.put(BrandController());
 
-    return DefaultTabController(
+    // Tabs = the main categories from the database
+    return Obx(() {
+      final categories = categoryController.featuredCategories.toList();
+      if (categoryController.isLoading.value && categories.isEmpty) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return DefaultTabController(
+      key: ValueKey(categories.length),
       length: categories.length,
       child: Scaffold(
         appBar: TAppBar(
@@ -80,37 +81,39 @@ class ShopScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: TSizes.spaceBtwItems / 1.5),
 
-                      TGridView(
-                        mainAxisExtent: 80,
-                        itemCount: featuredBrands.length,
-                        itemBuilder: (context , index ) {
-                          final brand = featuredBrands[index];
-                          return ProductDetailsContainer(
-                            brandName: brand.name,
-                            brandLogo: brand.logo,
-                            productCount: brand.products,
-                            onTap: () => Get.to(() => BrandProduct(
-                                brandName: brand.name,
-                                brandLogo: brand.logo,
-                                productCount: brand.products)),
-                          );
-                        },
-                      ),
+                      Obx(() {
+                        if (brandController.isLoading.value) {
+                          return const Center(child: CircularProgressIndicator());
+                        }
+                        final featuredBrands = brandController.featuredBrands;
+                        return TGridView(
+                          mainAxisExtent: 80,
+                          itemCount: featuredBrands.length,
+                          itemBuilder: (context , index ) {
+                            final brand = featuredBrands[index];
+                            return ProductDetailsContainer(
+                              brand: brand,
+                              onTap: () => Get.to(() => BrandProduct(brand: brand)),
+                            );
+                          },
+                        );
+                      }),
                     ],
                   ),
                 ),
 
                 bottom: TTabBar(
-                    tabs: categories.map((name) => Tab(child: Text(name))).toList()),
+                    tabs: categories.map((c) => Tab(child: Text(c.name))).toList()),
               ),
             ];
           },
           body: TabBarView(
               children: categories
-                  .map((name) => TCategoryTab(category: name))
+                  .map((c) => TCategoryTab(category: c))
                   .toList()),
         ),
       ),
     );
+    });
   }
 }
