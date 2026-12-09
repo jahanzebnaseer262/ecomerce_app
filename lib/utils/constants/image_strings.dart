@@ -132,9 +132,9 @@ class TImages {
 
 
   // -- Product Reviews
-  static const String userProfileImage1 = "assets/images/reviews/review_profile_image_1.jpg";
-  static const String userProfileImage2 = "assets/images/reviews/review_profile_image_2.jpeg";
-  static const String userProfileImage3 = "assets/images/reviews/review_profile_image_3.jpeg";
+  static const String userProfileImage1 = "assets/images/products/user_img.jpg";
+  static const String userProfileImage2 = "assets/images/products/user_img.jpg";
+  static const String userProfileImage3 = "assets/images/products/user_img.jpg";
 
   //Banners
   static const String promoBanner1 = "assets/images/products/promo-banner-1.png";
@@ -151,7 +151,7 @@ class TImages {
 
 
   //Profile
-  static const String user = "assets/images/content/user.png";
+  static const String user = "assets/images/products/user_img.jpg";
 
   // -- Payment Methods
   static const String applePay = "assets/icons/payment_methods/apple-pay.png";

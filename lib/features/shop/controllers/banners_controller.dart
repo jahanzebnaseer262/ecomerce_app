@@ -29,23 +29,23 @@ final bannnerRepository= Get.put(BannerRepository());
           .storage
           .from('banners') // Replace 'banners' with your actual bucket name
           .list();
-      print(response);
-      // Generate public URLs
-      List<String> urls = response.map((file) {
+      // Generate public URLs (skip hidden files such as Supabase's
+      // ".emptyFolderPlaceholder", which are not images)
+      List<String> urls = response
+          .where((file) => !file.name.startsWith('.'))
+          .map((file) {
         return Supabase.instance.client.storage
             .from('banners')
             .getPublicUrl(file.name);
       }).toList();
 
-      print(urls);
-
       banners.assignAll(urls); // Update observable list
 
     } catch (e) {
       TLoaders.errorSnackBar(title: 'oh snap!', message: e.toString());
-      throw Exception(e.toString());
     } finally {
-
+      //hide the loader
+      isLoading.value = false;
     }
   }
 }

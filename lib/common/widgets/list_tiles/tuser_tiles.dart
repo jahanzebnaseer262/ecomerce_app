@@ -16,11 +16,15 @@ class TUserTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(
       ()=> ListTile(
-        leading: const TRoundedImage(
-          isNetworkImage: false,
-          imageUrl: TImages.facebook,
+        // The user's profile picture, or the default avatar
+        leading: TRoundedImage(
+          isNetworkImage: true,
+          imageUrl: UserController.instance.user.value.profilePicture,
+          fallbackAsset: TImages.user,
           width: 50,
           height: 50,
+          fit: BoxFit.cover,
+          borderRadius: 100,
           padding: EdgeInsets.zero,
         ),
         title: Text(UserController.instance.user.value.fullName, style: Theme.of(context).textTheme.headlineSmall!.apply(color: TColors.white),),

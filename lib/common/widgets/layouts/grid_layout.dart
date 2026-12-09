@@ -18,11 +18,12 @@ class TGridView extends StatelessWidget {
       shrinkWrap: true,
       padding: EdgeInsets.zero,
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
           crossAxisSpacing: TSizes.gridviewSpacing, //horizontal
           mainAxisSpacing: TSizes.gridviewSpacing, //vertical
-          mainAxisExtent: 288
+          // Height of each item, as requested by the screen using the grid
+          mainAxisExtent: mainAxisExtent
       ),
       itemBuilder: itemBuilder,
 

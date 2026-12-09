@@ -1,6 +1,6 @@
 import 'package:e_commerce/common/product/cart/product_cart/product_card_vertical.dart';
 import 'package:e_commerce/common/widgets/layouts/grid_layout.dart';
-import 'package:e_commerce/features/authentication/screens/home/home.dart';
+import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iconsax/iconsax.dart';
@@ -15,7 +15,8 @@ class WishList extends StatelessWidget {
       appBar: AppBar(
         title: Text('WishList',style: Theme.of(context).textTheme.headlineMedium,),
       actions: [
-        IconButton(onPressed: ()=> Get.to( const HomeScreen()), icon: const Icon(Iconsax.add))
+        // Switch to the Home tab instead of opening a second Home screen
+        IconButton(onPressed: ()=> Get.find<NavigationController>().selectedIndex.value = 0, icon: const Icon(Iconsax.add))
       ],
       ),
       body: SingleChildScrollView(

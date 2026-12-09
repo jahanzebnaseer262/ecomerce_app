@@ -36,7 +36,8 @@ class CategoryController extends GetxController {
     } catch (e) {
       TLoaders.errorSnackBar(title: 'oh snap!', message: e.toString());
     } finally {
-
+      //hide the loader
+      isLoading.value = false;
     }
   }
 }

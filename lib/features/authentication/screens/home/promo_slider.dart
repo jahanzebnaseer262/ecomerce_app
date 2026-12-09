@@ -20,8 +20,11 @@ class TPromoSlider extends StatelessWidget {
     return Column(
     children: [
     Obx(() {
-    if (controller.banners.isEmpty) {
+    if (controller.isLoading.value) {
     return const Center(child: CircularProgressIndicator()); // Show loading indicator
+    }
+    if (controller.banners.isEmpty) {
+    return const SizedBox.shrink(); // No banners uploaded
     }
 
     return CarouselSlider(

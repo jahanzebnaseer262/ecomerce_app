@@ -7,6 +7,7 @@ import 'package:e_commerce/features/personalization/screens/profile/widgets/prof
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:get/get.dart';
+import '../../../../utils/constants/image_strings.dart';
 import '../../../../utils/constants/size.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -38,6 +39,9 @@ class ProfileScreen extends StatelessWidget {
                           width: 80,
                           height: 80,
                         isNetworkImage: true,
+                        fit: BoxFit.cover,
+                        borderRadius: 100,
+                        fallbackAsset: TImages.user,
                         );
                     }
                   ),
