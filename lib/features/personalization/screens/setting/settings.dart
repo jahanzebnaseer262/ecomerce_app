@@ -25,6 +25,7 @@ class Settings extends StatelessWidget {
                 child: Column(
                   children: [
                     TAppBar(
+                      showBackArrow: false,
                       title: Text('Account',
                         style: Theme.of(context).textTheme.headlineMedium!.apply(color: TColors.white),),
                     ),

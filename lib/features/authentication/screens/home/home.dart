@@ -35,7 +35,7 @@ class HomeScreen extends StatelessWidget {
               child: Column(
                 children: [
                   TAppBar(
-                    showBackArrow: true,
+                    showBackArrow: false,
                     title: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

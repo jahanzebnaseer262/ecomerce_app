@@ -16,9 +16,9 @@ class TCartCounterIcon extends StatelessWidget {
       children: [
         IconButton(
             onPressed: onPressed,
-            icon: const Icon(
+            icon: Icon(
               Iconsax.shopping_bag,
-              color: Colors.black,
+              color: iconColor,
             )),
         Positioned(
           right: 0,
@@ -26,7 +26,8 @@ class TCartCounterIcon extends StatelessWidget {
             height: 18,
             width: 18,
             decoration: BoxDecoration(
-              color: Colors.black,
+              // Badge in the icon's colour so it shows on any background
+              color: iconColor,
               borderRadius: BorderRadius.circular(100),
             ),
             child: Center(
@@ -35,7 +36,11 @@ class TCartCounterIcon extends StatelessWidget {
                 style: Theme.of(context)
                     .textTheme
                     .labelLarge!
-                    .apply(color: Colors.white, fontSizeFactor: 0.8),
+                    .apply(
+                        color: iconColor.computeLuminance() > 0.5
+                            ? Colors.black
+                            : Colors.white,
+                        fontSizeFactor: 0.8),
               ),
             ),
           ),

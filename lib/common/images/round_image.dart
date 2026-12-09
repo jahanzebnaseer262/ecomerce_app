@@ -16,7 +16,12 @@ class TRoundedImage extends StatelessWidget {
     this.isNetworkImage = false,
     this.onPressed,
     this.borderRadius = TSizes.md,
+    this.fallbackAsset,
   });
+
+  /// Picture shown when [imageUrl] is empty or fails to load
+  /// (e.g. the default avatar for a user without a profile picture).
+  final String? fallbackAsset;
 
   final double? height, width;
   final String imageUrl;
@@ -46,13 +51,23 @@ class TRoundedImage extends StatelessWidget {
             borderRadius: applyRadius
                 ? BorderRadius.circular(borderRadius)
                 : BorderRadius.zero,
-            child: Image(
-              fit: fit,
-              image: isNetworkImage
-                  ? NetworkImage(imageUrl)
-                  : AssetImage(imageUrl),
-            )),
+            child: imageUrl.trim().isEmpty
+                ? _fallback()
+                : Image(
+                    fit: fit,
+                    image: isNetworkImage
+                        ? NetworkImage(imageUrl)
+                        : AssetImage(imageUrl) as ImageProvider,
+                    errorBuilder: (_, __, ___) => _fallback(),
+                  )),
       ),
     );
+  }
+
+  Widget _fallback() {
+    if (fallbackAsset != null) {
+      return Image(fit: BoxFit.cover, image: AssetImage(fallbackAsset!));
+    }
+    return const Center(child: Icon(Icons.image_not_supported_outlined, color: TColors.darkGrey));
   }
 }

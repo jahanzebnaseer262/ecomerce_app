@@ -29,10 +29,17 @@ class AllBrands extends StatelessWidget {
               //Brands
               TGridView(
                 mainAxisExtent: 80,
-                  itemCount: 8,
+                  itemCount: tDemoBrands.length,
                   itemBuilder: (context,index){
+                    final brand = tDemoBrands[index];
                     return ProductDetailsContainer(
-onTap: ()=>Get.to(()=>const BrandProduct()),
+                      brandName: brand.name,
+                      brandLogo: brand.logo,
+                      productCount: brand.products,
+onTap: ()=>Get.to(()=>BrandProduct(
+    brandName: brand.name,
+    brandLogo: brand.logo,
+    productCount: brand.products)),
                     );
                   })
 
