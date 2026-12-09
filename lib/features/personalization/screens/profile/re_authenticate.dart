@@ -34,16 +34,23 @@ class ReAuthenticateLoginForm extends StatelessWidget {
                 Obx(
                   ()=> TextFormField(
                     controller: controller.password,
-                    validator: (value)=>TValidator.validatePassword(value),
+                    validator: (value)=>TValidator.validateEmptyText(TTexts.password, value),
                     obscureText: controller.hidePassword.value,
                     decoration: InputDecoration(
                         prefixIcon: Icon(Iconsax.password_check),
                         label: Text(TTexts.password),
                     suffixIcon: IconButton(
                         onPressed: ()=>controller.hidePassword.value=!controller.hidePassword.value,
-                        icon: Icon(Iconsax.eye_slash))
+                        icon: Icon(controller.hidePassword.value ? Iconsax.eye_slash : Iconsax.eye))
                     ),
                   ),
+                ),
+                SizedBox(height: TSizes.spaceBtwSections,),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                      onPressed: ()=>controller.reAuthenticateEmailAndPasswordUser(),
+                      child: Text('Verify & Delete Account')),
                 ),
               ],
             ),

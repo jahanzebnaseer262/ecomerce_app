@@ -2,6 +2,8 @@ import 'package:e_commerce/features/authentication/screens/bottom_navigation.dar
 import 'package:e_commerce/features/authentication/screens/login/login.dart';
 import 'package:e_commerce/features/authentication/screens/onBoarding/onboarding_screen.dart';
 import 'package:e_commerce/features/authentication/screens/signup.widgets/verify_email.dart';
+import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
+import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:get/get.dart';
@@ -24,34 +26,71 @@ class AuthenticationRepository extends GetxController {
   }
 
   ///Function to show relevant screen
+  /// - logged in with a confirmed email  -> Home (NavigationMenu)
+  /// - logged in, email not confirmed    -> Verify Email
+  /// - not logged in, first app launch   -> Onboarding
+  /// - not logged in, launched before    -> Login
   screenRedirect() async {
- final session= supaBase.auth.currentSession;
+    final session = supaBase.auth.currentSession;
 
     if (session != null) {
-
+      final user = session.user;
+      if (user.emailConfirmedAt != null) {
         Get.offAll(() => const NavigationMenu());
+      } else {
+        Get.offAll(() => VerifyEmailScreen(email: user.email));
+      }
+    } else {
+      // Local storage: remember whether onboarding was already shown
+      deviceStorage.writeIfNull('isFirstTime', true);
 
-    } else if(session==null){
-      Get.offAll(() => const VerifyEmailScreen());
+      deviceStorage.read('isFirstTime') != true
+          ? Get.offAll(() => const LoginScreen())
+          : Get.offAll(() => const OnBoardingScreen());
     }
-    else if(deviceStorage.read('isFirstTime') == null) {
-      deviceStorage.write('isFirstTime', true);
-
-      deviceStorage.read("isFirstTime") != true
-          ? Get.offAll(const LoginScreen())
-          : Get.offAll(const OnBoardingScreen());
-
-    }
-
-
-
   }
 
-  //local storage
+  static const String emailNotConfirmedMessage =
+      'Please verify your email first. Enter the code we sent you.';
+
+  /// Turns any error into a short message that can be shown to the user.
+  static String errorMessage(Object e) {
+    if (e is AuthException) {
+      switch (e.code) {
+        case 'invalid_credentials':
+          return 'Wrong email or password.';
+        case 'email_not_confirmed':
+          return emailNotConfirmedMessage;
+        case 'user_already_exists':
+        case 'email_exists':
+          return 'This email is already registered. Please log in instead.';
+        case 'otp_expired':
+          return 'This code is wrong or has expired. Request a new one.';
+        case 'over_email_send_rate_limit':
+          return 'Too many emails sent. Please wait a few minutes and try again.';
+        case 'over_request_rate_limit':
+          return 'Too many attempts. Please wait a moment and try again.';
+        case 'weak_password':
+          return 'This password is too weak. Choose a stronger one.';
+        case 'same_password':
+          return 'The new password must be different from the old one.';
+        case 'signup_disabled':
+          return 'New sign-ups are currently disabled.';
+      }
+      if (e is AuthRetryableFetchException) {
+        return 'Could not reach the server. Check your internet connection.';
+      }
+      return e.message;
+    }
+    if (e is PostgrestException) return e.message;
+    final text = e.toString();
+    return text.startsWith('Exception: ') ? text.substring(11) : text;
+  }
 
   //Email and password sign in
-  ///Email Authentication-- Signin
   ///Email Authentication-- Registration
+  /// Creates the account and returns its user id. Supabase then emails a
+  /// verification code. Throws an [Exception] with a user-facing message.
   Future<String?> signUpUser({
     required String email,
     required String password,
@@ -66,90 +105,135 @@ class AuthenticationRepository extends GetxController {
         data: profileData,
       );
 
-      if (userCredential.user == null) {
-        print("❌ User sign-up failed. No user returned.");
-        return null;
+      final user = userCredential.user;
+      if (user == null) {
+        throw Exception('Unable to create the account. Please try again.');
       }
 
-      // ✅ Get the User ID
-      final userId = userCredential.user?.id ??
-          Supabase.instance.client.auth.currentUser?.id;
-      print("✅ User signed up successfully. User ID: $userId");
+      // When email confirmation is on, Supabase does not reveal that an
+      // email is taken: it returns a user with no identities instead.
+      if (user.identities != null && user.identities!.isEmpty) {
+        throw Exception(
+            'This email is already registered. Please log in instead.');
+      }
 
-      return userId; // Return user ID
-    } on AuthException catch (e) {
-      print('❌ AuthException: ${e.message}');
-      return null;
+      return user.id;
     } catch (e) {
-      print('❌ Unexpected Error: $e');
-      return null;
+      throw Exception(errorMessage(e));
     }
   }
 
   ///Email verification
-  // Future<void> sendEmailVerification() async {
-  //   try {
-  //     final user = supaBase.auth.currentUser;
-  //
-  //     if (user == null) {
-  //       print('❌ No user is logged in.');
-  //       return;
-  //     }
-  //
-  //     await supaBase.auth.signInWithOtp(email: user.email);
-  //
-  //     print('✅ Verification email sent successfully!');
-  //   } on AuthException catch (e) {
-  //     print('❌ AuthException: ${e.message}');
-  //   } catch (e) {
-  //     print('❌ Unexpected Error: $e');
-  //   }
-  // }
+  /// Checks the code from the "Confirm your signup" email. On success the
+  /// user is logged in.
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      await supaBase.auth.verifyOTP(
+        email: email,
+        token: code,
+        type: OtpType.signup,
+      );
+    } catch (e) {
+      throw Exception(errorMessage(e));
+    }
+  }
 
-  ///Signin with email and password
+  /// Sends the sign-up verification code again.
+  Future<void> resendVerificationEmail(String email) async {
+    try {
+      await supaBase.auth.resend(email: email, type: OtpType.signup);
+    } catch (e) {
+      throw Exception(errorMessage(e));
+    }
+  }
+
+  ///Email Authentication-- Signin
+  /// Throws an [Exception] with a user-facing message when login fails.
   Future<void> logInWithEmailAndPassword({
     required String email,
     required String password,
   }) async {
     try {
-      final response = await Supabase.instance.client.auth.signInWithPassword(
+      await supaBase.auth.signInWithPassword(
         email: email,
         password: password,
       );
-
-      final user = response.user;
-
-      if (user != null) {
-        print('✅ User logged in successfully!');
-
-        // Check if email is verified using emailConfirmedAt
-        if (user.emailConfirmedAt != null) {
-          print('✅ Email is verified.');
-          Get.offAll(() => const NavigationMenu()); // Navigate to HomeScreen
-        } else {
-          print('⚠️ Email is not verified. Prompt user to verify.');
-        }
-      } else {
-        print('❌ Login failed. No user found.');
-      }
-    } on AuthException catch (e) {
-      print('❌ AuthException: ${e.message}');
     } catch (e) {
-      print('❌ Unexpected Error: $e');
+      throw Exception(errorMessage(e));
     }
   }
 
+  ///Forgot password
+  /// Emails a password reset code.
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await supaBase.auth.resetPasswordForEmail(email);
+    } catch (e) {
+      throw Exception(errorMessage(e));
+    }
+  }
 
-  ///[Logout]3
+  /// Checks the reset code, sets the new password, then logs out so the
+  /// user logs in again with the new password.
+  Future<void> resetPasswordWithCode({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      await supaBase.auth.verifyOTP(
+        email: email,
+        token: code,
+        type: OtpType.recovery,
+      );
+      await supaBase.auth.updateUser(UserAttributes(password: newPassword));
+      await supaBase.auth.signOut();
+    } catch (e) {
+      throw Exception(errorMessage(e));
+    }
+  }
+
+  ///[Logout]
   Future<void> logOut() async {
     try {
-      await Supabase.instance.client.auth.signOut();
-      print('✅ User logged out successfully!');
-
-      // Navigate to login screen after logout (optional)
-      Get.offAll(() => const LoginScreen());
+      await supaBase.auth.signOut();
     } catch (e) {
-      print('❌ Error logging out: $e');
+      if (kDebugMode) debugPrint('Error logging out: $e');
+    }
+    _clearUserData();
+    Get.offAll(() => const LoginScreen());
+  }
+
+  ///Delete account
+  /// Removes the user's profile pictures, then deletes the account on the
+  /// server (the delete_my_account database function in supabase/setup.sql).
+  Future<void> deleteAccount() async {
+    try {
+      final userId = supaBase.auth.currentUser?.id;
+      if (userId == null) throw Exception('Please log in again.');
+
+      final files = await supaBase.storage.from('uploads').list(path: userId);
+      if (files.isNotEmpty) {
+        await supaBase.storage
+            .from('uploads')
+            .remove(files.map((f) => '$userId/${f.name}').toList());
+      }
+
+      await supaBase.rpc('delete_my_account');
+      await supaBase.auth.signOut();
+      _clearUserData();
+    } catch (e) {
+      throw Exception(errorMessage(e));
+    }
+  }
+
+  /// Forget the previous user's details kept in memory.
+  void _clearUserData() {
+    if (Get.isRegistered<UserController>()) {
+      Get.delete<UserController>(force: true);
     }
   }
 
@@ -162,29 +246,25 @@ class AuthenticationRepository extends GetxController {
       // Trigger the authentication flow
       final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
 
-      if (googleUser == null) {
-        print('❌ Google Sign-In canceled by user');
-        return;
-      }
+      if (googleUser == null) return; // canceled by the user
 
       // Obtain the authentication details
-      final GoogleSignInAuthentication googleAuth = await googleUser
-          .authentication;
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
 
       // Sign in with Supabase using Google credentials
-      final response = await Supabase.instance.client.auth.signInWithIdToken(
+      await supaBase.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: googleAuth.idToken!,
         accessToken: googleAuth.accessToken!,
       );
 
-      if (response.user != null) {
-        print('✅ Signed in successfully: ${response.user?.email}');
-      } else {
-        print('❌ Sign-in failed');
-      }
+      screenRedirect();
     } catch (e) {
-      if (kDebugMode) print('❌ Error: $e');
+      if (kDebugMode) debugPrint('Google sign-in error: $e');
+      TLoaders.errorSnackBar(
+          title: 'Google sign-in unavailable',
+          message: 'Google sign-in is not set up yet. Please use email.');
     }
   }
 }

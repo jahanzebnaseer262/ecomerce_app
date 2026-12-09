@@ -1,4 +1,5 @@
 import 'package:e_commerce/common/custom_shapes/containers/primary_header_container.dart';
+import 'package:e_commerce/data/repositries/authentication/authentication_repositry.dart';
 import 'package:e_commerce/common/widgets/appbar.dart';
 import 'package:e_commerce/common/widgets/list_tiles/setting_menu_tiles.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
@@ -122,7 +123,8 @@ class Settings extends StatelessWidget {
                 const  SizedBox(height: TSizes.spaceBtwSections,),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton(onPressed: (){},
+                  child: OutlinedButton(
+                      onPressed: () => AuthenticationRepository.instance.logOut(),
                       child: const Text('LogOut')),
                 ),
                 const  SizedBox(height: TSizes.spaceBtwSections * 2.5,),
