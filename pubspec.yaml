@@ -87,7 +87,6 @@ flutter:
     - assets/images/banners/
     - assets/images/products/
     - assets/icons/payment_methods/
-    - assets/icons/brands/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
