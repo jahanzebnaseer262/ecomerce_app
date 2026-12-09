@@ -166,3 +166,37 @@ create policy "Users can replace their own uploads"
   to authenticated
   using (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- Needed so "Delete account" can remove the user's own profile pictures.
+drop policy if exists "Users can delete their own uploads" on storage.objects;
+create policy "Users can delete their own uploads"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+
+-- ---------------------------------------------------------------------
+-- 4. DELETE ACCOUNT
+-- Deleting an account needs admin rights, which must never be in the app.
+-- This function runs with those rights on the server, but only ever
+-- deletes the account of the user who calls it. Their row in
+-- public.users is removed automatically (on delete cascade).
+-- ---------------------------------------------------------------------
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Not logged in';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

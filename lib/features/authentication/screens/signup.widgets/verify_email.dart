@@ -5,6 +5,8 @@ import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:iconsax/iconsax.dart';
+import 'package:e_commerce/utils/validators/validation.dart';
 
 import '../../../../utils/constants/image_strings.dart';
 import '../../../../utils/constants/size.dart';
@@ -65,12 +67,31 @@ class VerifyEmailScreen extends StatelessWidget {
               const SizedBox(
                 height: TSizes.spaceBtwSections,
               ),
+              //Verification code from the email
+              Form(
+                key: controller.codeFormKey,
+                child: TextFormField(
+                  controller: controller.code,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  maxLength: 10,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Iconsax.password_check),
+                    labelText: TTexts.verificationCode,
+                    counterText: '',
+                  ),
+                  validator: (value) => TValidator.validateCode(value),
+                ),
+              ),
+              const SizedBox(
+                height: TSizes.spaceBtwSections,
+              ),
               //Buttons
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  // check error using const before success screen
-                    onPressed: () =>controller.checkEmailVerificationStatus(),
+                    onPressed: () =>
+                        controller.checkEmailVerificationStatus(email),
                     child: const Text(TTexts.tContinue)),
               ),
               const SizedBox(
@@ -78,9 +99,13 @@ class VerifyEmailScreen extends StatelessWidget {
               ),
               SizedBox(
                 width: double.infinity,
-                child: TextButton(
-                    onPressed: () {},//controller.sendEmailVerification(),
-                    child: const Text(TTexts.resendEmail)),
+                child: Obx(
+                  () => TextButton(
+                      onPressed: controller.isResending.value
+                          ? null
+                          : () => controller.sendEmailVerification(email),
+                      child: const Text(TTexts.resendCode)),
+                ),
               ),
             ],
           ),

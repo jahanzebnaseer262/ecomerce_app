@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:e_commerce/data/repositries/authentication/authentication_repositry.dart';
 import 'package:e_commerce/data/repositries/user/user_repository.dart';
+import 'package:e_commerce/features/authentication/screens/login/login.dart';
+import 'package:e_commerce/features/personalization/screens/profile/re_authenticate.dart';
 import 'package:e_commerce/user_model.dart';
+import 'package:e_commerce/utils/constants/image_strings.dart';
+import 'package:e_commerce/utils/network_manager/network_manager.dart';
+import 'package:e_commerce/utils/popups/full_screen_loader.dart';
+import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -115,35 +121,63 @@ Future deleteAccountWarningPopUp(){
 
 
 void deleteUserAccount() async {
-  ///First reAuthenticate user
-  final auth = AuthenticationRepository.instance;
-  final provider = supaBase.auth.currentSession?.user.appMetadata['provider'];
+  // Close the warning pop up
+  Navigator.of(Get.overlayContext!).pop();
 
-  if (provider != null) {
-    // If user signed in using Google
-    if (provider == 'google') {
-      await supaBase.auth.signInWithOAuth(provider.google);
-      print("Re-authenticating with Google...");
-      final userId = supaBase.auth.currentUser?.id;
-      await supaBase.auth.admin.deleteUser(userId!);
-      print('✅ User deleted from authentication!');
-      //await supaBase.auth.de
-    }
-    // If user signed in using Email & Password
-    else if (provider == 'email') {
-      await supaBase.auth.signInWithOtp(
-        email: supaBase.auth.currentUser!.email!,
-        shouldCreateUser: false, // Ensures it's only for existing users
-      );
-      print("Re-verification email sent!");
-      if (supaBase.auth.currentUser?.emailConfirmedAt != null) {
-        final userId = supaBase.auth.currentUser?.id;
-        await supaBase.auth.admin.deleteUser(userId!);
-        print('✅ User deleted from authentication!');
-      } else {
-        print('email id not verified yet');
-      }
-    }
+  final provider = supaBase.auth.currentUser?.appMetadata['provider'];
+
+  ///First reAuthenticate user
+  if (provider == 'email') {
+    // Email & password users confirm their password first
+    verifyEmail.text = supaBase.auth.currentUser?.email ?? '';
+    password.clear();
+    Get.to(() => const ReAuthenticateLoginForm());
+  } else {
+    // Google users: they confirmed in the pop up
+    await _deleteAccountNow();
+  }
+}
+
+///Check the password on the Re-Authenticate screen, then delete the account
+Future<void> reAuthenticateEmailAndPasswordUser() async {
+  if (!reAuthFormKey.currentState!.validate()) return;
+  if (!await NetworkManager.instance.isConnected()) return;
+
+  final currentEmail = supaBase.auth.currentUser?.email ?? '';
+  if (verifyEmail.text.trim().toLowerCase() != currentEmail.toLowerCase()) {
+    TLoaders.warningSnackBar(
+        title: 'Wrong email', message: 'Enter the email of this account.');
+    return;
+  }
+
+  try {
+    TFullScreenLoader.openLoadingDialog('Processing...', TImages.dockerAnimation);
+    await supaBase.auth.signInWithPassword(
+        email: currentEmail, password: password.text.trim());
+    TFullScreenLoader.stopLoading();
+  } catch (e) {
+    TFullScreenLoader.stopLoading();
+    TLoaders.errorSnackBar(
+        title: 'oh snap!', message: AuthenticationRepository.errorMessage(e));
+    return;
+  }
+
+  await _deleteAccountNow();
+}
+
+Future<void> _deleteAccountNow() async {
+  try {
+    TFullScreenLoader.openLoadingDialog(
+        'Deleting your account...', TImages.dockerAnimation);
+    await AuthenticationRepository.instance.deleteAccount();
+    TFullScreenLoader.stopLoading();
+    TLoaders.successSnackBar(
+        title: 'Account deleted', message: 'Your account has been removed.');
+    Get.offAll(() => const LoginScreen());
+  } catch (e) {
+    TFullScreenLoader.stopLoading();
+    TLoaders.errorSnackBar(
+        title: 'oh snap!', message: AuthenticationRepository.errorMessage(e));
   }
 }
 

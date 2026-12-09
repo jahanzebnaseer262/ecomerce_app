@@ -7,7 +7,7 @@ class NetworkManager extends GetxController {
   static NetworkManager get instance => Get.find();
 
   final Connectivity _connectivity = Connectivity();
-  late StreamSubscription<List<ConnectivityResult>> _connectivitySubscription;  // ✅ Updated type
+  late StreamSubscription<List<ConnectivityResult>> _connectivitySubscription;
   final Rx<ConnectivityResult> _connectionStatus = ConnectivityResult.none.obs;
 
   /// Initialize network monitoring
@@ -21,7 +21,7 @@ class NetworkManager extends GetxController {
   /// Update connectivity status (handling List<ConnectivityResult>)
   Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
     if (results.isNotEmpty) {
-      _connectionStatus.value = results.first;  // ✅ Get first connection type
+      _connectionStatus.value = results.first;
     }
 
     if (_connectionStatus.value == ConnectivityResult.none) {
@@ -29,18 +29,24 @@ class NetworkManager extends GetxController {
     }
   }
 
-  /// Check if the device is connected to the internet
+  /// Check if the device is connected to the internet.
+  /// Shows a "No Internet Connection" message when it is not.
   Future<bool> isConnected() async {
     try {
-      var result = await Connectivity().checkConnectivity();
+      final results = await _connectivity.checkConnectivity();
 
-      if (result == ConnectivityResult.none) {
+      // checkConnectivity() returns a list (e.g. [wifi] or [none])
+      if (results.isEmpty || results.every((r) => r == ConnectivityResult.none)) {
+        TLoaders.warningSnackBar(
+            title: 'No Internet Connection',
+            message: 'Please check your connection and try again.');
         return false;
       }
       return true;
     } catch (e) {
-      print('⚠️ Network check failed: $e');
-      return false; // Assume no connection on error
+      // If the check itself fails, let the request try; it will report
+      // its own error if there really is no connection.
+      return true;
     }
   }
 

@@ -23,39 +23,26 @@ class SignUpController extends GetxController {
 
   ///SignUp
   Future<void> signUp() async {
-    final instance = Get.put(NetworkManager());
+    //form validation
+    if (!signupFormKey.currentState!.validate()) return;
+
+    //privacyPolicy check
+    if (!privacyPolicy.value) {
+      TLoaders.warningSnackBar(
+          title: 'Accept privacy policy',
+          message:
+              'In order to create account you have to accept privacy policy');
+      return;
+    }
+
+    //check Network connectivity
+    if (!await NetworkManager.instance.isConnected()) return;
+
     try {
-      //try loading
-      print("Loading screen should appear now...");
+      //start loading
       TFullScreenLoader.openLoadingDialog(
           'we are processing your information...',
           'assets/images/animations/141594-animation-of-docer.json');
-
-//check Network connectivity
-      final isConnected = await instance.isConnected();
-      print("Internet status: $isConnected");
-      if (!isConnected) {
-        print("No internet, stopping sign-up process.");
-        //Remove loader
-        TFullScreenLoader.stopLoading();
-        return;
-      }
-//form validation
-      if (!signupFormKey.currentState!.validate()) {
-        //Remove loader
-        TFullScreenLoader.stopLoading();
-        return;
-      }
-
-      //privacyPolicy check
-      if (!privacyPolicy.value) {
-        TLoaders.warningSnackBar(
-            title: 'Accept privacy policy',
-            message:
-                'In order to create account you have to accept privacy policy');
-        TFullScreenLoader.stopLoading();
-        return;
-      }
 
       // Register the user in Supabase Auth. The profile details travel with
       // the sign-up request and a database trigger creates the 'users' row,
@@ -84,17 +71,20 @@ class SignUpController extends GetxController {
 
       //show success message
       TLoaders.successSnackBar(
-          title: 'Congargulations',
-      message: 'your account has created, verify your email',
+          title: 'Congratulations',
+      message: 'Your account has been created. Enter the code we emailed you.',
       );
 
+      password.clear();
       Get.to(()=> VerifyEmailScreen(email: email.text.trim(),));
 
     } catch (e) {
       //Remove loader
       TFullScreenLoader.stopLoading();
-//show some generic error to the user
-      TLoaders.errorSnackBar(title: 'oh snap', message: e.toString());
+      //show the reason to the user
+      TLoaders.errorSnackBar(
+          title: 'Sign Up Failed',
+          message: AuthenticationRepository.errorMessage(e));
     }
   }
 }

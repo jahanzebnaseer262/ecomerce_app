@@ -32,23 +32,34 @@ return null;
     }
     // check for minimum password length
     if(value.length<6){
-      return 'Password must be siz characters';
+      return 'Password must be at least 6 characters';
     }
     // check for uppercase letters
 
     if(!value.contains(RegExp(r'[A-Z]'))){
-      return 'password must contain atleast one uppercase letter';
+      return 'Password must contain at least one uppercase letter';
 
     }
     if(!value.contains(RegExp(r'[0-9]'))){
-      return 'password must contain atleast one uppercase number';
+      return 'Password must contain at least one number';
 
     }
 
     if (!value.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
-      return 'password must contain at least one special character';
+      return 'Password must contain at least one special character';
     }
 
+    return null;
+  }
+
+  /// The verification / reset code sent by email (6 digits by default).
+  static String? validateCode(String? value){
+    if(value==null || value.trim().isEmpty){
+      return 'Code is required';
+    }
+    if(!RegExp(r'^\d{6,10}$').hasMatch(value.trim())){
+      return 'Enter the code from the email (numbers only)';
+    }
     return null;
   }
 
