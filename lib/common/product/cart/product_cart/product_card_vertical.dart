@@ -2,12 +2,13 @@ import 'package:e_commerce/common/custom_shapes/containers/circular_container.da
 import 'package:e_commerce/common/images/round_image.dart';
 import 'package:e_commerce/common/widgets/texts/product_price.dart';
 import 'package:e_commerce/common/widgets/texts/product_title_texts.dart';
+import 'package:e_commerce/features/shop/controllers/product_controller.dart';
+import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/product_detail.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../utils/constants/colors.dart';
-import '../../../../utils/constants/image_strings.dart';
 import '../../../../utils/constants/size.dart';
 import '../../../../utils/helpers/helper_functions.dart';
 import '../../../icons/t_circular_icon.dart';
@@ -15,13 +16,15 @@ import '../../../styles/shadows.dart';
 import '../../../widgets/texts/t_brand_title_text_with_verified_icon.dart';
 import 'package:get/get.dart';
 class TProductCartVertical extends StatelessWidget {
-  const TProductCartVertical({super.key});
+  const TProductCartVertical({super.key, required this.product});
+
+  final ProductModel product;
 
   @override
   Widget build(BuildContext context) {
     final darkMode= THelperFunctions.isDarkMode(context);
     return GestureDetector(
-      onTap: ()=>Get.to(const ProductDetail()),
+      onTap: ()=>Get.to(() => ProductDetail(product: product)),
       child: Container(
         width: 180,
         padding: const EdgeInsets.all(1),
@@ -34,27 +37,31 @@ class TProductCartVertical extends StatelessWidget {
           children: [
             TCircularContainer(
               height: 180,
+              radius: TSizes.productImageRadius,
               backGroundColor: darkMode? TColors.dark : TColors.light,
               padding: const EdgeInsets.all(TSizes.sm),
               child:  Stack(
                 children:  [
                   //Thumbnail
-              const    TRoundedImage(
-                    fit: BoxFit.fill,
-                      imageUrl: TImages.productImage1,
-                  applyRadius: true,),
+                  Center(
+                    child: TRoundedImage(
+                      fit: BoxFit.contain,
+                      imageUrl: product.thumbnail,
+                      isNetworkImage: true,
+                      backgroundColor: Colors.transparent,
+                      applyRadius: true,),
+                  ),
 
                   //Sale tag
+                  if (product.isOnSale)
                   Positioned(
                     top: 12,
                     child: TCircularContainer(
-                      height: 30,
-                      width: 50,
                       radius: TSizes.sm,
                       backGroundColor: TColors.secondary.withOpacity(0.8),
                       padding: const EdgeInsets.symmetric(horizontal: TSizes.sm, vertical: TSizes.xs),
                     child: Text(
-                      "25%",
+                      "${product.discountPercent}%",
                       style:  Theme.of(context).textTheme.labelLarge!.apply(color: TColors.black ),
                     )
 
@@ -74,17 +81,16 @@ class TProductCartVertical extends StatelessWidget {
               ),
             ),
             //Details
-            const Padding(
-                padding: EdgeInsets.only(left: TSizes.sm),
+            Padding(
+                padding: const EdgeInsets.only(left: TSizes.sm, top: TSizes.xs, right: TSizes.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
        ProductTitle(
-         title: "Green Nike Air Shoes", smallSize: true,),
-         SizedBox(height: TSizes.spaceBtwItems/2,),
-      BrandTitleWithVerifiedIcon(title: 'Nike',),
-
-
+         title: product.title, smallSize: true,),
+         const SizedBox(height: TSizes.xs,),
+      if (product.brand != null)
+        BrandTitleWithVerifiedIcon(title: product.brand!.name,),
         ],
       )
              ),
@@ -92,7 +98,24 @@ class TProductCartVertical extends StatelessWidget {
                  Row(
                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                    children: [
-                    const  TProductPriceText(price: '35.0'),
+                     Flexible(
+                       child: Padding(
+                         padding: const EdgeInsets.only(left: TSizes.sm),
+                         child: Column(
+                           crossAxisAlignment: CrossAxisAlignment.start,
+                           mainAxisSize: MainAxisSize.min,
+                           children: [
+                             // Old price, struck through, when on sale
+                             if (product.isOnSale)
+                               Text(
+                                 '\$${ProductController.formatPrice(product.price)}',
+                                 style: Theme.of(context).textTheme.labelMedium!.apply(decoration: TextDecoration.lineThrough),
+                               ),
+                             TProductPriceText(price: ProductController.formatPrice(product.finalPrice)),
+                           ],
+                         ),
+                       ),
+                     ),
                      Container(
                        decoration: const BoxDecoration(
                          color: TColors.dark,
@@ -118,7 +141,3 @@ class TProductCartVertical extends StatelessWidget {
     );
   }
 }
-
-
-
-

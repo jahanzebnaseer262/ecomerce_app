@@ -1,10 +1,11 @@
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_add_to_cart.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_attributes.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_image_slider.dart';
+import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_meta_dat.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_reviews.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/rattingshare.dart';
-import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:iconsax/iconsax.dart';
@@ -12,18 +13,25 @@ import 'package:readmore/readmore.dart';
 
 import '../../../../utils/constants/size.dart';
 class ProductDetail extends StatelessWidget {
-  const ProductDetail({super.key});
+  const ProductDetail({super.key, required this.product});
+
+  final ProductModel product;
 
   @override
   Widget build(BuildContext context) {
-    final darkMode= THelperFunctions.isDarkMode(context);
+    // Warranty, shipping and returns, when the product has them
+    final extras = [
+      if (product.warranty.isNotEmpty) (Iconsax.shield_tick, product.warranty),
+      if (product.shipping.isNotEmpty) (Iconsax.truck_fast, product.shipping),
+      if (product.returnPolicy.isNotEmpty) (Iconsax.rotate_left, product.returnPolicy),
+    ];
     return Scaffold(
       body: SingleChildScrollView(
         child: Column(
          // mainAxisSize: MainAxisSize.min,
           children: [
             //Product slider
-            const TProductImageSlider(),
+            TProductImageSlider(product: product),
             // Product Details
             Padding(
                 padding: const EdgeInsets.only(
@@ -34,16 +42,20 @@ class ProductDetail extends StatelessWidget {
             child: SizedBox(
               width: double.infinity,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
               //Rating and share
-                 const TRattingShare(),
+                 TRattingShare(rating: product.rating, reviewsCount: product.reviewsCount),
                   //Price, title, stock and brand
-                 const TRattingShare(),
+                 ProductMetaData(product: product),
+                  const SizedBox(height: TSizes.spaceBtwSections,),
 
-                  //Attributes
-                  const TProductAttributes(),
-               const   SizedBox(height: TSizes.spaceBtwSections,),
+                  //Attributes (sizes)
+                  if (product.hasVariations) ...[
+                    TProductAttributes(product: product),
+                    const SizedBox(height: TSizes.spaceBtwSections,),
+                  ],
 
                   //Checkout Button
                   SizedBox(
@@ -56,27 +68,40 @@ class ProductDetail extends StatelessWidget {
                   //Description
                const   TSectionHeading(text: 'Description', showActionButton: false,),
                   const   SizedBox(height: TSizes.spaceBtwItems,),
-          const        ReadMoreText(
-                    'This  is a description for Black channel purse, it come with a lon strip, paper bag This  is a description for Black channel purse, it come with a lon strip, paper bag and dust bagThis  is a description for Black channel purse, it come with a lon strip, paper bag and dust bagThis  is a description for Black channel purse, it come with a lon strip, paper bag and dust bag',
+                  ReadMoreText(
+                    product.description,
                     trimLines: 2,
                     trimMode: TrimMode.Line,
-                    trimCollapsedText: 'showMore',
-                    trimExpandedText: 'less',
-                    moreStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                    lessStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    trimCollapsedText: ' Show more',
+                    trimExpandedText: ' Less',
+                    moreStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    lessStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
 
           ),
+                  if (extras.isNotEmpty) ...[
+                    const SizedBox(height: TSizes.spaceBtwItems,),
+                    for (final e in extras)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: TSizes.xs),
+                        child: Row(
+                          children: [
+                            Icon(e.$1, size: 18),
+                            const SizedBox(width: TSizes.sm),
+                            Expanded(child: Text(e.$2, style: Theme.of(context).textTheme.bodySmall)),
+                          ],
+                        ),
+                      ),
+                  ],
                 const  Divider(),
                const   SizedBox(height: TSizes.spaceBtwItems,),
 Row(
   mainAxisAlignment: MainAxisAlignment.spaceBetween,
   children: [
-  const  TSectionHeading(text: 'Review(199)', showActionButton: false,),
-    IconButton(onPressed: ()=>Get.to(()=> const ProductReviews()), icon: const Icon(Iconsax.align_right3, size: 18,color: Colors.red,))
+    TSectionHeading(text: 'Reviews (${product.reviewsCount})', showActionButton: false,),
+    IconButton(onPressed: ()=>Get.to(()=> ProductReviews(product: product)), icon: const Icon(Iconsax.arrow_right_3, size: 18,))
   ],
 ),
 
-               
                const   SizedBox(height: TSizes.spaceBtwSections,),
                   const TBottomAddToCart()
 
@@ -90,7 +115,3 @@ Row(
     );
   }
 }
-
-
-
-

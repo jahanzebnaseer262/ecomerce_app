@@ -1,86 +1,96 @@
 import 'package:e_commerce/common/product/cart/product_cart/product_card_vertical.dart';
-import 'package:e_commerce/common/widgets/brands/Brand_Cart.dart';
 import 'package:e_commerce/common/widgets/layouts/grid_layout.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/controllers/category_controller.dart';
+import 'package:e_commerce/features/shop/models/brand_model.dart';
+import 'package:e_commerce/features/shop/models/category_model.dart';
+import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/all_product/all_products.dart';
 import 'package:e_commerce/features/shop/screens/brands/brand_product.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../common/widgets/brands/BrandShowCase.dart';
-import '../../../utils/constants/image_strings.dart';
 import '../../../utils/constants/size.dart';
 
-/// Featured brands and their product pictures for each Store tab.
-/// Temporary until products come from the database (Phase 3).
-const Map<String, List<({String brand, List<String> images})>> _tabShowcases = {
-  'Sports': [
-    (brand: 'Adidas', images: [TImages.productImage28, TImages.productImage30, TImages.productImage31]),
-    (brand: 'Nike', images: [TImages.productImage21, TImages.productImage23, TImages.productImage1]),
-  ],
-  'Furniture': [
-    (brand: 'IKEA', images: [TImages.productImage32, TImages.productImage34, TImages.productImage33]),
-    (brand: 'Herman Miller', images: [TImages.productImage39, TImages.productImage41, TImages.productImage40]),
-  ],
-  'Electronics': [
-    (brand: 'Apple', images: [TImages.productImage52, TImages.productImage51, TImages.productImage71]),
-    (brand: 'Acer', images: [TImages.productImage47, TImages.productImage48, TImages.productImage49]),
-  ],
-  'Clothes': [
-    (brand: 'Zara', images: [TImages.productImage64, TImages.productImage63, TImages.productImage4]),
-    (brand: 'Puma', images: [TImages.productImage24, TImages.productImage25, TImages.productImage26]),
-  ],
-  'Cosmetics': [],
-};
-
-class TCategoryTab extends StatelessWidget {
+/// One Store tab: the category's top brands and some of its products.
+class TCategoryTab extends StatefulWidget {
   const TCategoryTab({super.key, required this.category});
 
-  /// The Store tab this content belongs to, e.g. 'Sports'.
-  final String category;
+  final CategoryModel category;
+
+  @override
+  State<TCategoryTab> createState() => _TCategoryTabState();
+}
+
+class _TCategoryTabState extends State<TCategoryTab>
+    with AutomaticKeepAliveClientMixin {
+  late final Future<List<ProductModel>> future =
+      CategoryController.instance.getCategoryProducts(widget.category.id);
+
+  // Keep the loaded tab when switching between tabs
+  @override
+  bool get wantKeepAlive => true;
+
+  /// The two brands with the most products in this category.
+  List<({BrandModel brand, List<ProductModel> products})> topBrands(List<ProductModel> products) {
+    final byBrand = <String, List<ProductModel>>{};
+    for (final p in products) {
+      if (p.brand == null || p.brand!.id.isEmpty) continue;
+      byBrand.putIfAbsent(p.brand!.id, () => []).add(p);
+    }
+    final groups = byBrand.values.toList()..sort((a, b) => b.length.compareTo(a.length));
+    return groups.take(2).map((items) {
+      final b = items.first.brand!;
+      return (
+        brand: BrandModel(id: b.id, name: b.name, logo: b.logo, isFeatured: b.isFeatured, productsCount: items.length),
+        products: items,
+      );
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final showcases = _tabShowcases[category] ?? [];
+    super.build(context);
     return   ListView(
       padding: EdgeInsets.zero,
       children: [
         Padding(
         padding: const EdgeInsets.all(TSizes.defaultSpace),
-        child: Column(
-          children: [
-            //Brands
-            if (showcases.isEmpty)
-              Padding(
+        child: TProductsFutureBuilder(
+          future: future,
+          builder: (products) {
+            if (products.isEmpty) {
+              return Padding(
                 padding: const EdgeInsets.symmetric(vertical: TSizes.spaceBtwSections),
-                child: Text('$category products are coming soon.',
+                child: Text('${widget.category.name} products are coming soon.',
                     style: Theme.of(context).textTheme.bodyMedium),
-              ),
-            for (final showcase in showcases)
-              Builder(builder: (context) {
-                final brand = tDemoBrands.firstWhere((b) => b.name == showcase.brand);
-                return TBrandShowCase(
-                  brandName: brand.name,
-                  brandLogo: brand.logo,
-                  productCount: brand.products,
-                  imagesUrl: showcase.images,
-                  onTap: () => Get.to(() => BrandProduct(
-                      brandName: brand.name,
-                      brandLogo: brand.logo,
-                      productCount: brand.products)),
-                );
-              }),
-            const   SizedBox(height: TSizes.spaceBtwItems,),
-            //Product
-            TSectionHeading(text: 'You might Like',
-              onPressed: () => Get.to(() => const AllProducts()),
-            ),
-         const   SizedBox(height: TSizes.spaceBtwItems,),
-            TGridView(itemCount: 4, itemBuilder: (_,index){
-              return const TProductCartVertical();
-            }),
-            const   SizedBox(height: TSizes.spaceBtwSections,),
-          ],
+              );
+            }
+            return Column(
+              children: [
+                //Brands
+                for (final b in topBrands(products))
+                  TBrandShowCase(
+                    brand: b.brand,
+                    imagesUrl: b.products.map((p) => p.thumbnail).toList(),
+                    onTap: () => Get.to(() => BrandProduct(brand: b.brand)),
+                  ),
+                const   SizedBox(height: TSizes.spaceBtwItems,),
+                //Product
+                TSectionHeading(text: 'You might Like',
+                  onPressed: () => Get.to(() => AllProducts(
+                      title: widget.category.name,
+                      futureProducts: Future<List<ProductModel>>.value(products))),
+                ),
+             const   SizedBox(height: TSizes.spaceBtwItems,),
+                TGridView(itemCount: products.length > 4 ? 4 : products.length, itemBuilder: (_,index){
+                  return TProductCartVertical(product: products[index]);
+                }),
+                const   SizedBox(height: TSizes.spaceBtwSections,),
+              ],
+            );
+          },
         ),
       ),
     ]

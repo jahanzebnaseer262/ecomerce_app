@@ -2,6 +2,7 @@ import 'package:e_commerce/common/widgets/appbar.dart';
 import 'package:e_commerce/features/authentication/screens/home/promo_slider.dart';
 import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
 import 'package:e_commerce/features/shop/controllers/category_controller.dart';
+import 'package:e_commerce/features/shop/controllers/product_controller.dart';
 import 'package:e_commerce/features/shop/screens/sub_category/sub_category.dart';
 import 'package:flutter/material.dart';
 import '../../../../common/custom_shapes/containers/primary_header_container.dart';
@@ -27,6 +28,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.put(UserController());
     final categoryController = Get.put(CategoryController());
+    final productController = Get.put(ProductController());
     return Scaffold(
       body: SingleChildScrollView(
         child: Column(
@@ -108,7 +110,7 @@ class HomeScreen extends StatelessWidget {
                                     title: category.name,
                                     onTap: () =>
                                         Get
-                                            .to(() => const SubCategoriesScreen()),
+                                            .to(() => SubCategoriesScreen(category: category)),
                                   );
                                 }),
                           );
@@ -135,15 +137,24 @@ class HomeScreen extends StatelessWidget {
                       onPressed: () => Get.to(() => const AllProducts())),
                   const SizedBox(height: TSizes.spaceBtwItems),
 
-                  //Popular products
-                  TGridView(
-                      itemCount: 4,
-                      itemBuilder: (BuildContext context, int index) {
-                        return const TProductCartVertical(
-
-                        );
-                      }
-                  ),
+                  //Popular products (featured products from the database)
+                  Obx(() {
+                    if (productController.isLoading.value) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (productController.featuredProducts.isEmpty) {
+                      return Text('No products found.',
+                          style: Theme.of(context).textTheme.bodyMedium);
+                    }
+                    return TGridView(
+                        itemCount: productController.featuredProducts.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          return TProductCartVertical(
+                            product: productController.featuredProducts[index],
+                          );
+                        }
+                    );
+                  }),
 
                 ],
               ),

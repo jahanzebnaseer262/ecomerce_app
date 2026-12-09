@@ -1,87 +1,55 @@
-import 'package:e_commerce/common/custom_shapes/containers/circular_container.dart';
+import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/products/product_indicator.dart';
-import 'package:e_commerce/utils/helpers/helper_functions.dart';
+import 'package:e_commerce/utils/constants/colors.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:readmore/readmore.dart';
 
-import '../../../../../utils/constants/colors.dart';
-import '../../../../../utils/constants/image_strings.dart';
 import '../../../../../utils/constants/size.dart';
+
+/// One customer review: name, stars, date and comment.
 class UserReviewCard extends StatelessWidget {
-  const UserReviewCard({super.key});
+  const UserReviewCard({super.key, required this.review});
+
+  final ProductReviewModel review;
 
   @override
   Widget build(BuildContext context) {
-    final darkMode= THelperFunctions.isDarkMode(context);
+    final name = review.reviewerName.isEmpty ? 'Customer' : review.reviewerName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-
-            children: [
-              const  CircleAvatar(
-                backgroundImage: AssetImage(TImages.google),
-              ),
-              const   SizedBox(width: TSizes.spaceBtwItems,),
-              Text('John Doe', style: Theme.of(context).textTheme.titleLarge,)
-            ],
-          ),
-
-        IconButton(onPressed: (){}, icon: const Icon(Icons.more_vert))
-    ]
-    ),
-        const   SizedBox(width: TSizes.spaceBtwItems,),
+            // First letter of the reviewer's name
+            CircleAvatar(
+              backgroundColor: TColors.primary,
+              child: Text(name[0].toUpperCase(),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+            const   SizedBox(width: TSizes.spaceBtwItems,),
+            Expanded(child: Text(name, style: Theme.of(context).textTheme.titleLarge,)),
+          ],
+        ),
+        const   SizedBox(height: TSizes.spaceBtwItems / 2,),
         Row(
           children: [
-           const TRatingBarIndicator(rating: 4),
+            TRatingBarIndicator(rating: review.rating.toDouble()),
           const  SizedBox(width: TSizes.spaceBtwItems,),
-            Text('01 Nov, 2023', style: Theme.of(context).textTheme.bodyMedium,)
+            if (review.date != null)
+              Text(DateFormat('dd MMM, yyyy').format(review.date!.toLocal()), style: Theme.of(context).textTheme.bodyMedium,)
           ],
         ),
       const  SizedBox(height: TSizes.spaceBtwItems,),
-    const  ReadMoreText(
-          'The user interface of the app is beautiful and user friendly',
+      ReadMoreText(
+          review.comment,
           trimLines: 2,
           trimMode: TrimMode.Line,
-          trimExpandedText: 'show less',
-          trimCollapsedText: 'show mow',
-        moreStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
-      lessStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
+          trimExpandedText: ' show less',
+          trimCollapsedText: ' show more',
+        moreStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
+      lessStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
         ),
-     const   SizedBox(height: TSizes.spaceBtwItems,),
-        TCircularContainer(
-          backGroundColor: darkMode? TColors.darkerGrey : TColors.grey ,
-          child: Padding(
-              padding: const EdgeInsets.all(TSizes.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text("T's store", style: Theme.of(context).textTheme.bodyLarge, ),
-                    Text('02 Nov, 2023', style: Theme.of(context).textTheme.bodyMedium,)
-                  ],
-                ),
-                const  SizedBox(height: TSizes.spaceBtwItems,),
-                const  ReadMoreText(
-                  'The user interface of the app is beautiful and user friendly',
-                  trimLines: 2,
-                  trimMode: TrimMode.Line,
-                  trimExpandedText: 'show less',
-                  trimCollapsedText: 'show mow',
-                  moreStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
-                  lessStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: TColors.primary),
-                ),
-              ],
-            ),
-
-          ),
-        )
-
       ],
     );
   }

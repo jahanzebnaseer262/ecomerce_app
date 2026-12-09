@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/constants/colors.dart';
@@ -55,8 +56,9 @@ class TRoundedImage extends StatelessWidget {
                 ? _fallback()
                 : Image(
                     fit: fit,
+                    // Network pictures are cached on the device after the first download
                     image: isNetworkImage
-                        ? NetworkImage(imageUrl)
+                        ? CachedNetworkImageProvider(imageUrl)
                         : AssetImage(imageUrl) as ImageProvider,
                     errorBuilder: (_, __, ___) => _fallback(),
                   )),

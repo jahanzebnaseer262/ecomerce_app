@@ -60,6 +60,7 @@ dependencies:
   image_picker: any
   file_picker: any
   uuid: ^4.5.1
+  cached_network_image: ^3.4.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

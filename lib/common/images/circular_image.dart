@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/constants/colors.dart';
@@ -43,12 +44,17 @@ class TCircularImage extends StatelessWidget {
 
 
         ),
-        child: Image(
-          fit: fit,
-          image: isNetworkImage? NetworkImage(imageUrl) :AssetImage(imageUrl),
-          color: overLayColor,
-
-        )
+        child: imageUrl.trim().isEmpty
+            ? const SizedBox.shrink()
+            : Image(
+                fit: fit,
+                // Network pictures are cached on the device after the first download
+                image: isNetworkImage
+                    ? CachedNetworkImageProvider(imageUrl)
+                    : AssetImage(imageUrl) as ImageProvider,
+                color: overLayColor,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              )
     );
   }
 }

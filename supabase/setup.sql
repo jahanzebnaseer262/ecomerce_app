@@ -200,3 +200,101 @@ $$;
 
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- 5. PRODUCT CATALOGUE
+-- brands, products, product_images, product_variants, product_reviews.
+-- Everyone (logged in or not) can read the catalogue; nobody can change
+-- it from the app. Manage products in the dashboard (Table Editor) or
+-- with supabase/seed_products.sql.
+-- Image columns hold a path inside the 'product-images' storage bucket
+-- (e.g. 'SMA-APP-IPH-123/1.webp'); the app turns it into a web address.
+-- ---------------------------------------------------------------------
+create table if not exists public.brands (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null unique,
+  logo         text not null default '',
+  "isFeatured" boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.products (
+  id             uuid primary key default gen_random_uuid(),
+  sku            text not null unique,
+  title          text not null,
+  description    text not null default '',
+  price          numeric(10, 2) not null check (price >= 0),
+  "salePrice"    numeric(10, 2) check ("salePrice" >= 0),
+  stock          integer not null default 0 check (stock >= 0),
+  thumbnail      text not null default '',
+  "brandId"      uuid references public.brands (id) on delete set null,
+  "categoryId"   uuid references public.categories (id) on delete set null,
+  "isFeatured"   boolean not null default false,
+  rating         numeric(2, 1) not null default 0 check (rating between 0 and 5),
+  "productType"  text not null default 'single' check ("productType" in ('single', 'variable')),
+  warranty       text not null default '',
+  shipping       text not null default '',
+  "returnPolicy" text not null default '',
+  tags           text[] not null default '{}',
+  created_at     timestamptz not null default now(),
+  constraint sale_below_price check ("salePrice" is null or "salePrice" < price)
+);
+
+create table if not exists public.product_images (
+  id          uuid primary key default gen_random_uuid(),
+  "productId" uuid not null references public.products (id) on delete cascade,
+  url         text not null,
+  "sortOrder" integer not null default 0,
+  unique ("productId", "sortOrder")
+);
+
+-- Options such as {"Size": "42"} with their own price and stock.
+create table if not exists public.product_variants (
+  id           uuid primary key default gen_random_uuid(),
+  "productId"  uuid not null references public.products (id) on delete cascade,
+  sku          text not null unique,
+  attributes   jsonb not null default '{}',
+  price        numeric(10, 2) not null check (price >= 0),
+  "salePrice"  numeric(10, 2) check ("salePrice" >= 0),
+  stock        integer not null default 0 check (stock >= 0)
+);
+
+create table if not exists public.product_reviews (
+  id             uuid primary key default gen_random_uuid(),
+  "productId"    uuid not null references public.products (id) on delete cascade,
+  "reviewerName" text not null default '',
+  rating         integer not null check (rating between 1 and 5),
+  comment        text not null default '',
+  created_at     timestamptz not null default now()
+);
+
+create index if not exists products_category_idx on public.products ("categoryId");
+create index if not exists products_brand_idx on public.products ("brandId");
+create index if not exists product_images_product_idx on public.product_images ("productId");
+create index if not exists product_variants_product_idx on public.product_variants ("productId");
+create index if not exists product_reviews_product_idx on public.product_reviews ("productId");
+
+-- Read-only for the app.
+do $$
+declare t text;
+begin
+  foreach t in array array['brands', 'products', 'product_images', 'product_variants', 'product_reviews']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "Anyone can read %s" on public.%I', t, t);
+    execute format('create policy "Anyone can read %s" on public.%I for select to anon, authenticated using (true)', t, t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+    execute format('grant select on public.%I to anon, authenticated', t);
+  end loop;
+end $$;
+
+-- Product pictures and brand logos. Public to view; files are uploaded
+-- in the dashboard (Storage), never from the app.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-images', 'product-images', true, 2097152,
+        array['image/webp', 'image/png', 'image/jpeg'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
