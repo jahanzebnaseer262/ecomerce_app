@@ -5,6 +5,7 @@ import 'package:e_commerce/features/authentication/screens/signup.widgets/verify
 import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
 import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
 import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:e_commerce/features/shop/controllers/order_controller.dart';
 import 'package:e_commerce/features/shop/controllers/wishlist_controller.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
@@ -244,6 +245,7 @@ class AuthenticationRepository extends GetxController {
     if (Get.isRegistered<WishlistController>()) Get.delete<WishlistController>(force: true);
     if (Get.isRegistered<AddressController>()) Get.delete<AddressController>(force: true);
     if (Get.isRegistered<OrderController>()) Get.delete<OrderController>(force: true);
+    if (Get.isRegistered<ReservationController>()) Get.delete<ReservationController>(force: true);
   }
 
   /* federated identity and social sign in*/

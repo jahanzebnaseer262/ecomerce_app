@@ -74,7 +74,8 @@ class CheckOutScreen extends StatelessWidget {
         child: Obx(
           () => ElevatedButton(
               onPressed: orders.isPlacing.value || cart.items.isEmpty ? null : orders.placeOrder,
-              child: Text('Place Order \$${ProductController.formatPrice(cart.total)}')),
+              child: Text('${orders.paymentMethod.value == 'card' ? 'Continue to Payment' : 'Place Order'} '
+                  '\$${ProductController.formatPrice(cart.total)}')),
         ),
       ),
     );

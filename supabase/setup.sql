@@ -440,7 +440,7 @@ grant update (name, "phoneNumber", street, "postalCode", city, state, country, "
   on public.addresses to authenticated;
 
 -- Orders: read-only for the app. They are created by place_order()
--- and cancelled by cancel_order(); status changes are made in the
+-- and cancelled by cancel_order() (both in section 7); status changes are made in the
 -- dashboard (Table Editor) for now.
 drop policy if exists "Read own orders" on public.orders;
 create policy "Read own orders" on public.orders for select to authenticated
@@ -472,33 +472,188 @@ begin
 end;
 $$;
 
--- Turn the signed-in user's cart into an order (cash on delivery).
--- Prices come from the products table, stock is checked and reduced,
--- and the cart is emptied, all in one step. Returns the new order's id.
-create or replace function public.place_order(p_address_id uuid)
+revoke all on function public.select_address(uuid) from public, anon;
+grant execute on function public.select_address(uuid) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- 7. ORDERS AND CARD PAYMENTS WITH SAFEPAY (Phase 5)
+-- Customers pay by Cash on Delivery or by card. Card details are typed
+-- only on Safepay's own secure page, never in the app.
+--  * A card order reserves its items for 30 minutes. If it is not paid
+--    by then, it is cancelled automatically and the items go back on sale.
+--  * An order becomes "paid" only through the server (the Supabase Edge
+--    Functions in supabase/functions), after Safepay confirms the payment.
+--    The app itself can never mark an order as paid.
+--  * A payment that arrives for an order that was already cancelled or
+--    already paid is refunded automatically by the server.
+-- Amounts sent to Safepay are in cents (e.g. $80.18 -> 8018).
+-- ---------------------------------------------------------------------
+
+-- Orders: allow card payments and keep the payment's details.
+do $$
+declare c record;
+begin
+  for c in select conname from pg_constraint
+           where conrelid = 'public.orders'::regclass and contype = 'c'
+             and pg_get_constraintdef(oid) like '%"paymentMethod"%'
+  loop
+    execute format('alter table public.orders drop constraint %I', c.conname);
+  end loop;
+end $$;
+alter table public.orders add constraint orders_payment_method_check
+  check ("paymentMethod" in ('cod', 'card'));
+
+alter table public.orders
+  add column if not exists "paymentExpiresAt" timestamptz,  -- card orders: pay before this time
+  add column if not exists "paidAt"           timestamptz,
+  add column if not exists "paymentReference" text;         -- Safepay's id for the payment
+create index if not exists orders_unpaid_card_idx on public.orders ("paymentExpiresAt")
+  where "paymentMethod" = 'card' and "paymentStatus" = 'unpaid' and status = 'pending';
+
+-- Every time a customer opens Safepay's payment page for an order, the
+-- server records it here (Safepay calls it a "tracker").
+create table if not exists public.payment_attempts (
+  tracker     text primary key,
+  "orderId"   uuid not null references public.orders (id) on delete cascade,
+  amount      bigint not null check (amount > 0),   -- in cents
+  currency    text not null,
+  status      text not null default 'created'
+              check (status in ('created', 'paid', 'refunding', 'refunded', 'refund_failed')),
+  created_at  timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now()
+);
+create index if not exists payment_attempts_order_idx
+  on public.payment_attempts ("orderId", created_at desc);
+
+-- A log of the messages (webhooks) Safepay sends to the server.
+create table if not exists public.payment_events (
+  id          bigint generated always as identity primary key,
+  token       text unique,
+  type        text not null,
+  tracker     text,
+  payload     jsonb not null,
+  received_at timestamptz not null default now()
+);
+
+-- Only the server (service role) may read or change these two tables.
+alter table public.payment_attempts enable row level security;
+alter table public.payment_events   enable row level security;
+revoke all on public.payment_attempts, public.payment_events from anon, authenticated;
+
+-- The server functions use the service role. Newer Supabase projects do
+-- not give it access to new tables automatically, so grant it here.
+grant select, insert, update on public.payment_attempts, public.payment_events to service_role;
+grant select on public.orders, public.order_items to service_role;
+
+-- Put an order's items back in stock (used when an order is cancelled).
+create or replace function public.restock_order(p_order_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.product_variants v set stock = v.stock + i.quantity
+    from public.order_items i
+    where i."orderId" = p_order_id and i."variantId" = v.id;
+  update public.products p set stock = p.stock + t.qty
+    from (select "productId", sum(quantity) as qty from public.order_items
+          where "orderId" = p_order_id and "productId" is not null
+          group by "productId") t
+    where t."productId" = p.id;
+$$;
+
+-- Cancel card orders whose 30 minutes ran out without payment, and put
+-- their items back on sale. Runs every minute (see the end of this section).
+create or replace function public.expire_unpaid_orders()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in
+    select id from public.orders
+    where "paymentMethod" = 'card' and "paymentStatus" = 'unpaid'
+      and status = 'pending' and "paymentExpiresAt" <= now()
+    for update skip locked
+  loop
+    update public.orders set status = 'cancelled' where id = r.id;
+    perform public.restock_order(r.id);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- Items held by other shoppers' unpaid card orders, and when the first
+-- of them becomes free again. Only counts and times: never who is buying.
+create or replace function public.get_reservations()
+returns table ("productId" uuid, "variantId" uuid, quantity bigint, "availableAt" timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i."productId", i."variantId", sum(i.quantity), min(o."paymentExpiresAt")
+  from public.orders o
+  join public.order_items i on i."orderId" = o.id
+  where o."paymentMethod" = 'card' and o."paymentStatus" = 'unpaid'
+    and o.status = 'pending' and o."paymentExpiresAt" > now()
+    and o."userId" is distinct from auth.uid()
+    and i."productId" is not null
+  group by i."productId", i."variantId";
+$$;
+
+-- Turn the signed-in user's cart into an order, paid by Cash on Delivery
+-- ('cod') or by card ('card'). Prices come from the products table,
+-- stock is checked and reduced, and the cart is emptied, all in one step.
+-- Returns the new order's id.
+drop function if exists public.place_order(uuid);
+create or replace function public.place_order(p_address_id uuid, p_payment_method text default 'cod')
 returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_user     uuid := auth.uid();
-  v_address  public.addresses%rowtype;
-  v_order_id uuid;
-  v_subtotal numeric(10,2) := 0;
-  v_shipping numeric(10,2);
-  v_tax      numeric(10,2) := 0;
-  v_count    integer := 0;
-  r          record;
+  v_user      uuid := auth.uid();
+  v_address   public.addresses%rowtype;
+  v_order_id  uuid;
+  v_subtotal  numeric(10,2) := 0;
+  v_shipping  numeric(10,2);
+  v_tax       numeric(10,2) := 0;
+  v_count     integer := 0;
+  v_available timestamptz;
+  r           record;
 begin
   if v_user is null then
     raise exception 'Please log in again.';
+  end if;
+  if p_payment_method is null or p_payment_method not in ('cod', 'card') then
+    raise exception 'Please choose a payment method.';
   end if;
 
   select * into v_address from public.addresses
     where id = p_address_id and "userId" = v_user;
   if not found then
     raise exception 'Please choose a delivery address.';
+  end if;
+
+  -- Free the items of card orders whose payment time has run out.
+  perform public.expire_unpaid_orders();
+
+  -- Unpaid card orders hold items for 30 minutes; at most 2 at a time per
+  -- customer, so nobody can block the shop's stock with unpaid orders.
+  if p_payment_method = 'card' and (
+       select count(*) from public.orders
+       where "userId" = v_user and "paymentMethod" = 'card'
+         and "paymentStatus" = 'unpaid' and status = 'pending'
+         and "paymentExpiresAt" > now()) >= 2 then
+    raise exception 'You already have 2 card orders waiting for payment. Please pay or cancel one of them first (Profile > My Orders).';
   end if;
 
   -- Lock the products and sizes in the cart so two orders cannot sell
@@ -520,6 +675,21 @@ begin
       raise exception 'Please choose a size for "%".', r.title;
     end if;
     if coalesce(r.v_stock, r.stock) < r.quantity then
+      -- None left because another shopper is paying for the last ones?
+      if coalesce(r.v_stock, r.stock) = 0 then
+        select min(o."paymentExpiresAt") into v_available
+          from public.orders o
+          join public.order_items i on i."orderId" = o.id
+          where o."paymentMethod" = 'card' and o."paymentStatus" = 'unpaid'
+            and o.status = 'pending' and o."paymentExpiresAt" > now()
+            and o."userId" <> v_user
+            and i."productId" = r.product_id
+            and (r.variant_id is null or i."variantId" = r.variant_id);
+        if v_available is not null then
+          raise exception 'Just reserved by another shopper: "%" is being purchased by someone else right now. It may be available again in about % min. Please remove it or try again later.',
+            r.title, greatest(1, ceil(extract(epoch from (v_available - now())) / 60))::int;
+        end if;
+      end if;
       raise exception 'Only % left of "%". Please change the quantity.',
         coalesce(r.v_stock, r.stock), r.title;
     end if;
@@ -545,8 +715,11 @@ begin
 
   v_shipping := case when v_subtotal >= 100 then 0 else 6 end;
 
-  insert into public.orders ("userId", subtotal, "shippingFee", "taxAmount", total, "shippingAddress")
-  values (v_user, v_subtotal, v_shipping, v_tax, v_subtotal + v_shipping + v_tax,
+  insert into public.orders ("userId", "paymentMethod", "paymentExpiresAt",
+                             subtotal, "shippingFee", "taxAmount", total, "shippingAddress")
+  values (v_user, p_payment_method,
+          case when p_payment_method = 'card' then now() + interval '30 minutes' end,
+          v_subtotal, v_shipping, v_tax, v_subtotal + v_shipping + v_tax,
           jsonb_build_object(
             'name', v_address.name, 'phoneNumber', v_address."phoneNumber",
             'street', v_address.street, 'postalCode', v_address."postalCode",
@@ -587,8 +760,8 @@ begin
 end;
 $$;
 
--- Cancel one of your own orders while it is still pending, and put
--- its items back in stock.
+-- Cancel one of your own orders while it is still pending (and, for
+-- card orders, not paid yet), and put its items back in stock.
 create or replace function public.cancel_order(p_order_id uuid)
 returns void
 language plpgsql
@@ -597,25 +770,132 @@ set search_path = ''
 as $$
 begin
   update public.orders set status = 'cancelled'
-    where id = p_order_id and "userId" = auth.uid() and status = 'pending';
+    where id = p_order_id and "userId" = auth.uid()
+      and status = 'pending' and "paymentStatus" = 'unpaid';
   if not found then
     raise exception 'This order can no longer be cancelled.';
   end if;
-
-  update public.product_variants v set stock = v.stock + i.quantity
-    from public.order_items i
-    where i."orderId" = p_order_id and i."variantId" = v.id;
-  update public.products p set stock = p.stock + t.qty
-    from (select "productId", sum(quantity) as qty from public.order_items
-          where "orderId" = p_order_id and "productId" is not null
-          group by "productId") t
-    where t."productId" = p.id;
+  perform public.restock_order(p_order_id);
 end;
 $$;
 
-revoke all on function public.select_address(uuid) from public, anon;
-revoke all on function public.place_order(uuid) from public, anon;
+-- Server only: Safepay says this payment (tracker) is complete.
+-- Returns what the server must do next:
+--  'paid'          the order is now paid
+--  'already_paid'  nothing to do (this payment was handled before)
+--  'refund_needed' the order was cancelled, already paid by another
+--                  payment, or the amount is wrong: refund this payment
+--  'refund_in_progress' / 'refunded' / 'unknown_tracker'
+create or replace function public.confirm_card_payment(p_tracker text, p_amount_ok boolean)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  a public.payment_attempts%rowtype;
+  o public.orders%rowtype;
+begin
+  select * into a from public.payment_attempts where tracker = p_tracker for update;
+  if not found then
+    return 'unknown_tracker';
+  end if;
+  if a.status = 'paid' then
+    return 'already_paid';
+  end if;
+  if a.status = 'refunded' then
+    return 'refunded';
+  end if;
+  if a.status = 'refunding' and a."updatedAt" > now() - interval '2 minutes' then
+    return 'refund_in_progress';
+  end if;
+
+  select * into o from public.orders where id = a."orderId" for update;
+
+  if a.status = 'created' and p_amount_ok
+     and o."paymentStatus" = 'unpaid' and o.status = 'pending' then
+    update public.orders
+      set "paymentStatus" = 'paid', "paidAt" = now(),
+          "paymentReference" = p_tracker, status = 'processing'
+      where id = o.id;
+    update public.payment_attempts set status = 'paid', "updatedAt" = now()
+      where tracker = p_tracker;
+    return 'paid';
+  end if;
+
+  update public.payment_attempts set status = 'refunding', "updatedAt" = now()
+    where tracker = p_tracker;
+  return 'refund_needed';
+end;
+$$;
+
+-- Server only: record the result of a refund the server asked Safepay for.
+create or replace function public.finish_refund(p_tracker text, p_ok boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.payment_attempts
+    set status = case when p_ok then 'refunded' else 'refund_failed' end,
+        "updatedAt" = now()
+    where tracker = p_tracker and status = 'refunding';
+  if p_ok then
+    -- A cancelled order that was paid late now shows "Refunded".
+    -- (An order paid twice stays "Paid": only the extra payment went back.)
+    update public.orders o
+      set "paymentStatus" = 'refunded', "paymentReference" = p_tracker
+      from public.payment_attempts a
+      where a.tracker = p_tracker and o.id = a."orderId" and o."paymentStatus" = 'unpaid';
+  end if;
+end;
+$$;
+
+-- Server only: Safepay says a payment was fully refunded (for example
+-- from the Safepay dashboard).
+create or replace function public.record_gateway_refund(p_tracker text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.payment_attempts set status = 'refunded', "updatedAt" = now()
+    where tracker = p_tracker;
+  update public.orders o set "paymentStatus" = 'refunded'
+    from public.payment_attempts a
+    where a.tracker = p_tracker and o.id = a."orderId" and o."paymentReference" = p_tracker;
+end;
+$$;
+
+-- Who may run what.
+revoke all on function public.restock_order(uuid) from public, anon, authenticated;
+revoke all on function public.expire_unpaid_orders() from public, anon, authenticated;
+revoke all on function public.get_reservations() from public, anon;
+revoke all on function public.place_order(uuid, text) from public, anon;
 revoke all on function public.cancel_order(uuid) from public, anon;
-grant execute on function public.select_address(uuid) to authenticated;
-grant execute on function public.place_order(uuid) to authenticated;
+revoke all on function public.confirm_card_payment(text, boolean) from public, anon, authenticated;
+revoke all on function public.finish_refund(text, boolean) from public, anon, authenticated;
+revoke all on function public.record_gateway_refund(text) from public, anon, authenticated;
+
+grant execute on function public.get_reservations() to authenticated;
+grant execute on function public.place_order(uuid, text) to authenticated;
 grant execute on function public.cancel_order(uuid) to authenticated;
+grant execute on function public.expire_unpaid_orders() to service_role;
+grant execute on function public.confirm_card_payment(text, boolean) to service_role;
+grant execute on function public.finish_refund(text, boolean) to service_role;
+grant execute on function public.record_gateway_refund(text) to service_role;
+
+-- Run expire_unpaid_orders() every minute with the pg_cron extension.
+-- (If pg_cron is not available, expired orders are still freed whenever
+-- someone places an order or the server checks a payment.)
+do $$
+begin
+  create extension if not exists pg_cron with schema pg_catalog;
+  perform cron.unschedule(jobid) from cron.job where jobname = 'expire-unpaid-card-orders';
+  perform cron.schedule('expire-unpaid-card-orders', '* * * * *',
+                        'select public.expire_unpaid_orders()');
+exception when others then
+  raise notice 'pg_cron is not available (%); skipping the every-minute job.', sqlerrm;
+end $$;

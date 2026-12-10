@@ -1,5 +1,6 @@
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
 import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:e_commerce/features/shop/screens/cart/cart.dart';
 import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_add_to_cart.dart';
@@ -26,6 +27,13 @@ class ProductDetail extends StatefulWidget {
 class _ProductDetailState extends State<ProductDetail> {
   /// The size chosen with the chips (null until one is chosen).
   ProductVariationModel? variation;
+
+  @override
+  void initState() {
+    super.initState();
+    // Find out whether sold-out items are only held by another shopper.
+    ReservationController.instance.refreshReservations(force: true);
+  }
 
   /// Checkout button: put the item in the cart (if it is not there yet)
   /// and open the cart.

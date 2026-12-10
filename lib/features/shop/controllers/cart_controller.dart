@@ -3,6 +3,7 @@ import 'package:e_commerce/features/shop/models/cart_item_model.dart';
 import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/utils/helpers/pricing_calculator.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:get/get.dart';
 
 /// The signed-in user's cart, saved in Supabase so it is the same on
@@ -66,7 +67,15 @@ class CartController extends GetxController {
     final limit = stock < maxPerItem ? stock : maxPerItem;
 
     if (stock <= 0) {
-      TLoaders.warningSnackBar(title: 'Out of stock', message: 'This item is not available right now.');
+      // Sold out, or held by another shopper who is paying right now?
+      final reservations = ReservationController.instance;
+      await reservations.refreshReservations();
+      final availableAt = reservations.availableAt(product.id, variation?.id);
+      if (availableAt != null) {
+        ReservationController.showReservedDialog(itemName: product.title, availableAt: availableAt);
+      } else {
+        TLoaders.warningSnackBar(title: 'Out of stock', message: 'This item is not available right now.');
+      }
       return false;
     }
     if (wanted > limit) {

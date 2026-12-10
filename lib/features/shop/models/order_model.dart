@@ -44,6 +44,10 @@ class OrderModel {
   final int orderNumber;
   final OrderStatus status;
   final String paymentMethod;
+  /// 'unpaid', 'paid' or 'refunded'
+  final String paymentStatus;
+  /// Card orders: must be paid before this time, or they are cancelled.
+  final DateTime? paymentExpiresAt;
   final double subtotal;
   final double shippingFee;
   final double taxAmount;
@@ -57,6 +61,8 @@ class OrderModel {
     required this.orderNumber,
     required this.status,
     required this.paymentMethod,
+    required this.paymentStatus,
+    this.paymentExpiresAt,
     required this.subtotal,
     required this.shippingFee,
     required this.taxAmount,
@@ -71,12 +77,53 @@ class OrderModel {
   /// Expected delivery: 5 days after the order was placed.
   DateTime get expectedDelivery => date.add(const Duration(days: 5));
 
-  bool get canCancel => status == OrderStatus.pending;
+  bool get canCancel => status == OrderStatus.pending && paymentStatus == 'unpaid';
+
+  bool get isCard => paymentMethod == 'card';
+
+  /// A card order that is still waiting for its payment.
+  bool get awaitingPayment =>
+      isCard &&
+      paymentStatus == 'unpaid' &&
+      status == OrderStatus.pending &&
+      (paymentExpiresAt == null || paymentExpiresAt!.isAfter(DateTime.now()));
 
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
 
-  String get paymentMethodName =>
-      paymentMethod == 'cod' ? 'Cash on Delivery' : paymentMethod;
+  String get paymentMethodName => switch (paymentMethod) {
+        'cod' => 'Cash on Delivery',
+        'card' => 'Credit / Debit Card',
+        _ => paymentMethod,
+      };
+
+  /// e.g. "Paid", "Awaiting payment", "Refunded", "Pay on delivery"
+  String get paymentStatusName {
+    if (paymentStatus == 'paid') return 'Paid';
+    if (paymentStatus == 'refunded') return 'Refunded';
+    if (!isCard) return 'Pay on delivery';
+    return awaitingPayment ? 'Awaiting payment' : 'Not paid';
+  }
+
+  OrderModel copyWith({
+    OrderStatus? status,
+    String? paymentStatus,
+    DateTime? paymentExpiresAt,
+  }) =>
+      OrderModel(
+        id: id,
+        orderNumber: orderNumber,
+        status: status ?? this.status,
+        paymentMethod: paymentMethod,
+        paymentStatus: paymentStatus ?? this.paymentStatus,
+        paymentExpiresAt: paymentExpiresAt ?? this.paymentExpiresAt,
+        subtotal: subtotal,
+        shippingFee: shippingFee,
+        taxAmount: taxAmount,
+        total: total,
+        address: address,
+        date: date,
+        items: items,
+      );
 
   factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
         id: json['id'] ?? '',
@@ -86,6 +133,8 @@ class OrderModel {
           orElse: () => OrderStatus.pending,
         ),
         paymentMethod: json['paymentMethod'] ?? 'cod',
+        paymentStatus: json['paymentStatus'] ?? 'unpaid',
+        paymentExpiresAt: DateTime.tryParse(json['paymentExpiresAt'] ?? '')?.toLocal(),
         subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
         shippingFee: (json['shippingFee'] as num?)?.toDouble() ?? 0,
         taxAmount: (json['taxAmount'] as num?)?.toDouble() ?? 0,

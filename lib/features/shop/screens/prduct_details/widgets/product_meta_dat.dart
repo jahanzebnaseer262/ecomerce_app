@@ -1,3 +1,5 @@
+import 'package:get/get.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:e_commerce/common/images/circular_image.dart';
 import 'package:e_commerce/common/widgets/texts/product_price.dart';
 import 'package:e_commerce/common/widgets/texts/product_title_texts.dart';
@@ -60,9 +62,24 @@ class ProductMetaData extends StatelessWidget {
             children: [
               const ProductTitle(title: 'Status'),
               const   SizedBox(width: TSizes.spaceBtwItems/1.5,),
-              Text(product.inStock ? 'In Stock (${product.stock})' : 'Out of Stock',
-                style: Theme.of(context).textTheme.titleMedium!.apply(
-                    color: product.inStock ? null : Colors.red),),
+              Expanded(
+                child: Obx(() {
+                  // Out of stock only because another shopper is paying for the last ones?
+                  final heldUntil = ReservationController.instance.availableAt(product.id);
+                  if (product.inStock) {
+                    return Text('In Stock (${product.stock})', style: Theme.of(context).textTheme.titleMedium);
+                  }
+                  if (heldUntil != null) {
+                    return Text.rich(TextSpan(children: [
+                      TextSpan(text: 'Reserved', style: Theme.of(context).textTheme.titleMedium!.apply(color: Colors.orange)),
+                      TextSpan(text: '  may be available again in ${ReservationController.minutesUntil(heldUntil)}',
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ]));
+                  }
+                  return Text('Out of Stock',
+                      style: Theme.of(context).textTheme.titleMedium!.apply(color: Colors.red));
+                }),
+              ),
             ],
           ),
           const   SizedBox(height: TSizes.spaceBtwItems/1.5,),

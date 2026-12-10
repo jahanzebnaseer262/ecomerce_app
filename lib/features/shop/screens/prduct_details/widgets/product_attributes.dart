@@ -1,3 +1,5 @@
+import 'package:get/get.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:e_commerce/common/custom_shapes/containers/circular_container.dart';
 import 'package:e_commerce/common/widgets/texts/product_price.dart';
 import 'package:e_commerce/common/widgets/texts/product_title_texts.dart';
@@ -74,8 +76,14 @@ backGroundColor: darkMode ? TColors.darkerGrey :TColors.grey,
                 children: [
                 const  ProductTitle(title: 'Stock:', smallSize: true,),
                 const  SizedBox(width: TSizes.spaceBtwItems / 2,),
-                  Text(variation.stock > 0 ? 'In Stock (${variation.stock})' : 'Out of Stock',
-                    style: Theme.of(context).textTheme.titleMedium,)
+                  Obx(() {
+                    final heldUntil = ReservationController.instance.availableAt(product.id, variation.id);
+                    final reserved = variation.stock <= 0 && heldUntil != null;
+                    return Text(
+                      variation.stock > 0 ? 'In Stock (${variation.stock})' : reserved ? 'Reserved' : 'Out of Stock',
+                      style: Theme.of(context).textTheme.titleMedium!.apply(color: reserved ? Colors.orange : null),
+                    );
+                  })
                 ],
               ),
             ],

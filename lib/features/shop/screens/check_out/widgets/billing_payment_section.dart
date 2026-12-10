@@ -1,8 +1,10 @@
 import 'package:e_commerce/common/custom_shapes/containers/circular_container.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/controllers/order_controller.dart';
 import 'package:e_commerce/utils/constants/size.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../../../utils/constants/colors.dart';
 import 'package:iconsax/iconsax.dart';
@@ -11,29 +13,85 @@ class TBillingPaymentSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final darkMode= THelperFunctions.isDarkMode(context);
+    final controller = OrderController.instance;
     return Column(
       children: [
-        // Card payments come in Phase 5; cash on delivery for now
+        // Cash on delivery, or a card paid on Safepay's secure page
         const TSectionHeading(
           text: 'Payment Method',
           showActionButton: false,
         ),
         const SizedBox(height: TSizes.spaceBtwItems/2,),
-        Row(
+        Obx(() => Column(
+          children: [
+            _PaymentOption(
+              icon: Iconsax.money,
+              title: 'Cash on Delivery',
+              subtitle: 'Pay when your order arrives',
+              selected: controller.paymentMethod.value == 'cod',
+              onTap: () => controller.paymentMethod.value = 'cod',
+            ),
+            _PaymentOption(
+              icon: Iconsax.card,
+              title: 'Credit / Debit Card',
+              subtitle: "Pay now on Safepay's secure page",
+              selected: controller.paymentMethod.value == 'card',
+              onTap: () => controller.paymentMethod.value = 'card',
+            ),
+          ],
+        )),
+      ],
+    );
+  }
+}
+
+class _PaymentOption extends StatelessWidget {
+  const _PaymentOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final darkMode = THelperFunctions.isDarkMode(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(TSizes.cardRadiusMd),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: TSizes.sm),
+        child: Row(
           children: [
             TCircularContainer(
               width: 60,
               height: 35,
-              backGroundColor: darkMode? TColors.light: TColors.dark,
+              backGroundColor: darkMode ? TColors.light : TColors.dark,
               padding: const EdgeInsets.all(TSizes.sm),
-              child: Icon(Iconsax.money, color: darkMode ? TColors.dark : TColors.light),
+              child: Icon(icon, color: darkMode ? TColors.dark : TColors.light),
             ),
             const SizedBox(width: TSizes.spaceBtwItems,),
-            Text('Cash on Delivery', style: Theme.of(context).textTheme.bodyLarge,)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.bodyLarge),
+                  Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            Icon(selected ? Iconsax.tick_circle5 : Iconsax.record,
+                color: selected ? TColors.primary : Colors.grey),
           ],
-        )
-      ],
+        ),
+      ),
     );
   }
 }

@@ -2,8 +2,35 @@ import 'package:e_commerce/features/shop/models/order_model.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Where a card payment stands, as reported by the server.
+class CardPaymentState {
+  final String paymentStatus; // 'unpaid', 'paid' or 'refunded'
+  final String status; // order status, e.g. 'pending', 'processing', 'cancelled'
+  final DateTime? expiresAt;
+  final String? checkoutUrl; // Safepay's payment page (only from startCardPayment)
+  final String? error; // message for the customer, if the payment cannot go ahead
+
+  const CardPaymentState({
+    required this.paymentStatus,
+    required this.status,
+    this.expiresAt,
+    this.checkoutUrl,
+    this.error,
+  });
+
+  factory CardPaymentState.fromJson(Map<String, dynamic> json) => CardPaymentState(
+        paymentStatus: json['paymentStatus'] ?? 'unpaid',
+        status: json['status'] ?? 'pending',
+        expiresAt: DateTime.tryParse(json['expiresAt'] ?? '')?.toLocal(),
+        checkoutUrl: json['checkoutUrl'],
+        error: json['error'],
+      );
+}
+
 /// Places and reads the signed-in user's orders.
 /// Prices are worked out on the server by place_order(), never in the app.
+/// Card payments go through the 'payments' Edge Function, which talks to
+/// Safepay; the app never sees card details or the Safepay secret key.
 class OrderRepository extends GetxController {
   static OrderRepository get instance => Get.find();
 
@@ -22,17 +49,22 @@ class OrderRepository extends GetxController {
     }
   }
 
-  ///Turn the cart into an order delivered to the given address.
-  ///Returns the new order.
-  Future<OrderModel> placeOrder(String addressId) async {
+  Future<OrderModel> getOrder(String orderId) async {
+    final row = await supaBase
+        .from('orders')
+        .select(OrderModel.selectQuery)
+        .eq('id', orderId)
+        .single();
+    return OrderModel.fromJson(row);
+  }
+
+  ///Turn the cart into an order delivered to the given address,
+  ///paid by 'cod' (cash on delivery) or 'card'. Returns the new order.
+  Future<OrderModel> placeOrder(String addressId, {String paymentMethod = 'cod'}) async {
     try {
-      final orderId = await supaBase.rpc('place_order', params: {'p_address_id': addressId});
-      final row = await supaBase
-          .from('orders')
-          .select(OrderModel.selectQuery)
-          .eq('id', orderId as String)
-          .single();
-      return OrderModel.fromJson(row);
+      final orderId = await supaBase.rpc('place_order',
+          params: {'p_address_id': addressId, 'p_payment_method': paymentMethod});
+      return await getOrder(orderId as String);
     } on PostgrestException catch (e) {
       // Messages from place_order are written for customers
       // (e.g. "Only 2 left of ..."), so they can be shown as they are.
@@ -49,6 +81,40 @@ class OrderRepository extends GetxController {
       throw Exception(_customerMessage(e, 'Could not cancel the order. Please try again.'));
     } catch (e) {
       throw Exception('Could not cancel the order. Please try again.');
+    }
+  }
+
+  /// Items held by other shoppers' unpaid card orders (counts and times only).
+  Future<List<Map<String, dynamic>>> getReservations() async {
+    final rows = await supaBase.rpc('get_reservations');
+    return (rows as List).whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Get Safepay's payment page for a card order.
+  /// [returnUrl]: where Safepay sends the customer afterwards (web only).
+  Future<CardPaymentState> startCardPayment(String orderId, {String? returnUrl}) =>
+      _payments({'action': 'start', 'orderId': orderId, if (returnUrl != null) 'returnUrl': returnUrl});
+
+  /// Ask the server whether a card order has been paid.
+  Future<CardPaymentState> checkCardPayment(String orderId) =>
+      _payments({'action': 'check', 'orderId': orderId});
+
+  Future<CardPaymentState> _payments(Map<String, dynamic> body) async {
+    try {
+      final response = await supaBase.functions.invoke('payments', body: body);
+      return CardPaymentState.fromJson(Map<String, dynamic>.from(response.data as Map));
+    } on FunctionException catch (e) {
+      // The server's own messages are written for customers.
+      final details = e.details;
+      if (details is Map && details['error'] is String) {
+        if (details['paymentStatus'] is String) {
+          return CardPaymentState.fromJson(Map<String, dynamic>.from(details));
+        }
+        throw Exception(details['error']);
+      }
+      throw Exception('Card payments are not available right now. Please try again in a moment.');
+    } catch (e) {
+      throw Exception('Could not reach the payment service. Please check your connection.');
     }
   }
 

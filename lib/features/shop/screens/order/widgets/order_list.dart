@@ -25,6 +25,14 @@ Color orderStatusColor(OrderStatus status) => switch (status) {
       OrderStatus.cancelled => Colors.red,
     };
 
+/// Like [orderStatusText], but a card order waiting for its payment shows
+/// "Awaiting payment".
+String orderStatusLabel(OrderModel order) =>
+    order.awaitingPayment ? 'Awaiting payment' : orderStatusText(order.status);
+
+Color orderStatusColorFor(OrderModel order) =>
+    order.awaitingPayment ? Colors.orange : orderStatusColor(order.status);
+
 class TOrderList extends StatelessWidget {
   const TOrderList({super.key});
 
@@ -89,9 +97,9 @@ class _OrderCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        orderStatusText(order.status),
+                        orderStatusLabel(order),
                       style: Theme.of(context).textTheme.bodyLarge!.apply(
-                          color: orderStatusColor(order.status), fontWeightDelta: 1),
+                          color: orderStatusColorFor(order), fontWeightDelta: 1),
                       ),
                       Text(date, style: Theme.of(context).textTheme.headlineSmall,)
                     ],
