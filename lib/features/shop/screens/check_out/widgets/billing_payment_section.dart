@@ -5,7 +5,7 @@ import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../utils/constants/colors.dart';
-import '../../../../../utils/constants/image_strings.dart';
+import 'package:iconsax/iconsax.dart';
 class TBillingPaymentSection extends StatelessWidget {
   const TBillingPaymentSection({super.key});
 
@@ -14,10 +14,10 @@ class TBillingPaymentSection extends StatelessWidget {
     final darkMode= THelperFunctions.isDarkMode(context);
     return Column(
       children: [
-        TSectionHeading(
+        // Card payments come in Phase 5; cash on delivery for now
+        const TSectionHeading(
           text: 'Payment Method',
-          buttonTitle: 'Change',
-          onPressed: (){},
+          showActionButton: false,
         ),
         const SizedBox(height: TSizes.spaceBtwItems/2,),
         Row(
@@ -27,13 +27,10 @@ class TBillingPaymentSection extends StatelessWidget {
               height: 35,
               backGroundColor: darkMode? TColors.light: TColors.dark,
               padding: const EdgeInsets.all(TSizes.sm),
-              child: const  Image(
-                image: AssetImage(TImages.paypal),
-                fit: BoxFit.contain,
-              ),
+              child: Icon(Iconsax.money, color: darkMode ? TColors.dark : TColors.light),
             ),
-            const SizedBox(height: TSizes.spaceBtwItems/2,),
-            Text('PayPal', style: Theme.of(context).textTheme.bodyLarge,)
+            const SizedBox(width: TSizes.spaceBtwItems,),
+            Text('Cash on Delivery', style: Theme.of(context).textTheme.bodyLarge,)
           ],
         )
       ],

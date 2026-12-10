@@ -1,28 +1,31 @@
 import 'package:e_commerce/common/custom_shapes/containers/circular_container.dart';
-import 'package:e_commerce/common/widgets/widgets_login_signup/Success/success_screen.dart';
-import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
+import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/controllers/order_controller.dart';
+import 'package:e_commerce/features/shop/controllers/product_controller.dart';
 import 'package:e_commerce/features/shop/screens/cart/cart_items.dart';
 import 'package:e_commerce/features/shop/screens/check_out/widgets/biling_address_section.dart';
 import 'package:e_commerce/features/shop/screens/check_out/widgets/billing_payment_section.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:flutter/material.dart';
-
 import '../../../../../common/product/cart/product_cart/coupon_widget.dart';
 import '../../../../../common/widgets/appbar.dart';
 import '../../../../../utils/constants/colors.dart';
-import '../../../../../utils/constants/image_strings.dart';
 import '../../../../../utils/constants/size.dart';
 import 'billing_amount_section.dart';
 import 'package:get/get.dart';
+
 class CheckOutScreen extends StatelessWidget {
   const CheckOutScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final darkMode = THelperFunctions.isDarkMode(context);
+    final cart = CartController.instance;
+    final orders = OrderController.instance;
     return Scaffold(
       appBar: TAppBar(
-        title: Text('Cart', style: Theme.of(context).textTheme.headlineSmall),
+        showBackArrow: true,
+        title: Text('Order Review', style: Theme.of(context).textTheme.headlineSmall),
       ),
       body:  SingleChildScrollView(
         child: Padding(
@@ -35,7 +38,6 @@ class CheckOutScreen extends StatelessWidget {
           const     SizedBox(
                 height: TSizes.spaceBtwSections,
               ),
-
               //Coupon TextFiled
        const       TCouponCode(),
      const          SizedBox(
@@ -56,8 +58,8 @@ class CheckOutScreen extends StatelessWidget {
                     Divider(),
                     SizedBox(height: TSizes.spaceBtwItems,),
                     ///Payment method
-                    SizedBox(height: TSizes.spaceBtwItems,),
                     TBillingPaymentSection(),
+                    SizedBox(height: TSizes.spaceBtwItems,),
                     ///Address
                     TBillingAddressSection()
                   ],
@@ -69,15 +71,12 @@ class CheckOutScreen extends StatelessWidget {
       ),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.all(TSizes.defaultSpace),
-        child: ElevatedButton(onPressed: ()=>Get.to(()=> SuccessScreen(
-            title: 'payment succesfull',
-            image: TImages.successfulPaymentIcon,
-            subTitle: 'Your item will be shipped soon',
-            onPressed: ()=>Get.offAll(()=> const  NavigationMenu()))),
-            child: const Text('CheckOut \$250')),
+        child: Obx(
+          () => ElevatedButton(
+              onPressed: orders.isPlacing.value || cart.items.isEmpty ? null : orders.placeOrder,
+              child: Text('Place Order \$${ProductController.formatPrice(cart.total)}')),
+        ),
       ),
     );
   }
 }
-
-

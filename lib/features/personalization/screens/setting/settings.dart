@@ -4,6 +4,7 @@ import 'package:e_commerce/common/widgets/appbar.dart';
 import 'package:e_commerce/common/widgets/list_tiles/setting_menu_tiles.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
 import 'package:e_commerce/features/personalization/screens/address/widgets/address.dart';
+import 'package:e_commerce/features/shop/screens/cart/cart.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:get/get.dart';
@@ -52,7 +53,7 @@ class Settings extends StatelessWidget {
                   icon: Iconsax.shopping_cart,
                   title: 'My Cart',
                   subTitle: 'Add ,remove products and move to checkout',
-                  onTap: (){},
+                  onTap: ()=>Get.to(()=>const CartScreen()),
                 ),
                 TSettingMenuTiles(
                   icon: Iconsax.bag_tick,

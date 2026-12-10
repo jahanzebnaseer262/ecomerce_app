@@ -13,9 +13,12 @@ import '../../../../../utils/constants/size.dart';
 
 /// Product options (e.g. sizes). Picking one shows its price and stock.
 class TProductAttributes extends StatefulWidget {
-  const TProductAttributes({super.key, required this.product});
+  const TProductAttributes({super.key, required this.product, this.onChanged});
 
   final ProductModel product;
+
+  /// Called with the chosen size (or null when none is fully chosen).
+  final ValueChanged<ProductVariationModel?>? onChanged;
 
   @override
   State<TProductAttributes> createState() => _TProductAttributesState();
@@ -94,13 +97,16 @@ backGroundColor: darkMode ? TColors.darkerGrey :TColors.grey,
                   TChoiceChip(
                     text: value,
                     selected: selected[name] == value,
-                    onSelected: (on) => setState(() {
-                      if (on) {
-                        selected[name] = value;
-                      } else {
-                        selected.remove(name);
-                      }
-                    }),
+                    onSelected: (on) {
+                      setState(() {
+                        if (on) {
+                          selected[name] = value;
+                        } else {
+                          selected.remove(name);
+                        }
+                      });
+                      widget.onChanged?.call(selectedVariation);
+                    },
                   ),
               ],
             )

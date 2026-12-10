@@ -1,4 +1,6 @@
+import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:iconsax/iconsax.dart';
 class TCartCounterIcon extends StatelessWidget {
   const TCartCounterIcon({
@@ -20,7 +22,11 @@ class TCartCounterIcon extends StatelessWidget {
               Iconsax.shopping_bag,
               color: iconColor,
             )),
-        Positioned(
+        // Number of items in the cart (hidden when it is empty)
+        Obx(() {
+          final count = CartController.instance.itemCount;
+          if (count == 0) return const SizedBox.shrink();
+          return Positioned(
           right: 0,
           child: Container(
             height: 18,
@@ -32,7 +38,7 @@ class TCartCounterIcon extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                "2",
+                count > 99 ? '99+' : '$count',
                 style: Theme.of(context)
                     .textTheme
                     .labelLarge!
@@ -40,11 +46,12 @@ class TCartCounterIcon extends StatelessWidget {
                         color: iconColor.computeLuminance() > 0.5
                             ? Colors.black
                             : Colors.white,
-                        fontSizeFactor: 0.8),
+                        fontSizeFactor: count > 9 ? 0.6 : 0.8),
               ),
             ),
           ),
-        )
+        );
+        }),
       ],
     );
   }

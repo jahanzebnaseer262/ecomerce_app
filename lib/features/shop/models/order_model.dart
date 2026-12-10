@@ -1,0 +1,102 @@
+import 'package:e_commerce/utils/constants/enums.dart';
+
+import 'address_model.dart';
+import 'product_model.dart';
+
+/// One product line inside an order, as it was when the order was placed.
+class OrderItemModel {
+  final String productId;
+  final String title;
+  final String image;
+  final Map<String, String> attributes;
+  final double unitPrice;
+  final int quantity;
+
+  const OrderItemModel({
+    required this.productId,
+    required this.title,
+    required this.image,
+    required this.attributes,
+    required this.unitPrice,
+    required this.quantity,
+  });
+
+  double get lineTotal => unitPrice * quantity;
+
+  factory OrderItemModel.fromJson(Map<String, dynamic> json) {
+    final raw = json['attributes'];
+    return OrderItemModel(
+      productId: json['productId'] ?? '',
+      title: json['title'] ?? '',
+      image: ProductModel.imageUrl(json['image']),
+      attributes: raw is Map
+          ? raw.map((k, v) => MapEntry(k.toString(), v.toString()))
+          : const {},
+      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// An order from the 'orders' table, with its items.
+class OrderModel {
+  final String id;
+  final int orderNumber;
+  final OrderStatus status;
+  final String paymentMethod;
+  final double subtotal;
+  final double shippingFee;
+  final double taxAmount;
+  final double total;
+  final AddressModel address;
+  final DateTime date;
+  final List<OrderItemModel> items;
+
+  const OrderModel({
+    required this.id,
+    required this.orderNumber,
+    required this.status,
+    required this.paymentMethod,
+    required this.subtotal,
+    required this.shippingFee,
+    required this.taxAmount,
+    required this.total,
+    required this.address,
+    required this.date,
+    required this.items,
+  });
+
+  static const String selectQuery = '*, items:order_items(*)';
+
+  /// Expected delivery: 5 days after the order was placed.
+  DateTime get expectedDelivery => date.add(const Duration(days: 5));
+
+  bool get canCancel => status == OrderStatus.pending;
+
+  int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
+
+  String get paymentMethodName =>
+      paymentMethod == 'cod' ? 'Cash on Delivery' : paymentMethod;
+
+  factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
+        id: json['id'] ?? '',
+        orderNumber: (json['orderNumber'] as num?)?.toInt() ?? 0,
+        status: OrderStatus.values.firstWhere(
+          (s) => s.name == json['status'],
+          orElse: () => OrderStatus.pending,
+        ),
+        paymentMethod: json['paymentMethod'] ?? 'cod',
+        subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
+        shippingFee: (json['shippingFee'] as num?)?.toDouble() ?? 0,
+        taxAmount: (json['taxAmount'] as num?)?.toDouble() ?? 0,
+        total: (json['total'] as num?)?.toDouble() ?? 0,
+        address: json['shippingAddress'] is Map<String, dynamic>
+            ? AddressModel.fromJson(json['shippingAddress'])
+            : const AddressModel(name: '', phoneNumber: '', street: '', city: '', country: ''),
+        date: DateTime.tryParse(json['created_at'] ?? '')?.toLocal() ?? DateTime.now(),
+        items: (json['items'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(OrderItemModel.fromJson)
+            .toList(),
+      );
+}
