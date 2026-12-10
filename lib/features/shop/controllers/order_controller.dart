@@ -3,6 +3,8 @@ import 'package:e_commerce/data/repositries/orders/order_repository.dart';
 import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
 import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
 import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
+import 'package:e_commerce/features/shop/screens/check_out/widgets/card_payment.dart';
 import 'package:e_commerce/features/shop/models/order_model.dart';
 import 'package:e_commerce/utils/constants/image_strings.dart';
 import 'package:e_commerce/utils/network_manager/network_manager.dart';
@@ -22,6 +24,9 @@ class OrderController extends GetxController {
   final isPlacing = false.obs;
   final orders = <OrderModel>[].obs;
 
+  /// Chosen at checkout: 'cod' (Cash on Delivery) or 'card'.
+  final paymentMethod = 'cod'.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -39,7 +44,13 @@ class OrderController extends GetxController {
     }
   }
 
-  /// Checkout button: place the cart as a cash-on-delivery order.
+  /// Put a newer copy of an order into the list (e.g. after it was paid).
+  void replaceOrder(OrderModel order) {
+    final index = orders.indexWhere((o) => o.id == order.id);
+    if (index >= 0) orders[index] = order;
+  }
+
+  /// Checkout button: place the cart as an order, paid on delivery or by card.
   Future<void> placeOrder() async {
     if (isPlacing.value) return;
     final cart = CartController.instance;
@@ -59,11 +70,17 @@ class OrderController extends GetxController {
     try {
       isPlacing.value = true;
       TFullScreenLoader.openLoadingDialog('Placing your order...', TImages.dockerAnimation);
-      final order = await repository.placeOrder(address.id);
+      final order = await repository.placeOrder(address.id, paymentMethod: paymentMethod.value);
       TFullScreenLoader.stopLoading();
 
       cart.clearAfterOrder();
       orders.insert(0, order);
+
+      if (order.isCard) {
+        // Home screen, then the card payment screen on top
+        Get.offUntil(GetPageRoute(page: () => CardPaymentScreen(order: order)), (route) => route.isFirst);
+        return;
+      }
 
       Get.offAll(() => SuccessScreen(
             title: 'Order placed!',
@@ -74,7 +91,7 @@ class OrderController extends GetxController {
           ));
     } catch (e) {
       TFullScreenLoader.stopLoading();
-      _showError(e);
+      if (!ReservationController.showIfReservedMessage(_message(e))) _showError(e);
       // Prices or stock may have changed: show the cart as it is now
       await cart.fetchCart();
     } finally {
@@ -95,6 +112,7 @@ class OrderController extends GetxController {
     }
   }
 
-  void _showError(Object e) => TLoaders.errorSnackBar(
-      title: 'oh snap!', message: e.toString().replaceFirst('Exception: ', ''));
+  String _message(Object e) => e.toString().replaceFirst('Exception: ', '');
+
+  void _showError(Object e) => TLoaders.errorSnackBar(title: 'oh snap!', message: _message(e));
 }

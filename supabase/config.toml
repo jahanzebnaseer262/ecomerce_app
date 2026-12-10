@@ -1,0 +1,10 @@
+# Settings for deploying the Edge Functions with the Supabase CLI.
+project_id = "e-commerce-app"
+
+[functions.payments]
+verify_jwt = true
+
+# Safepay calls this one without a user login; it checks Safepay's
+# signature instead.
+[functions.safepay-webhook]
+verify_jwt = false

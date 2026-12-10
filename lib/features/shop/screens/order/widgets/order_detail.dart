@@ -8,7 +8,9 @@ import 'package:e_commerce/features/shop/models/order_model.dart';
 import 'package:e_commerce/utils/constants/colors.dart';
 import 'package:e_commerce/utils/constants/size.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
+import 'package:e_commerce/features/shop/screens/check_out/widgets/card_payment.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:get/get.dart';
 
 import 'order_list.dart';
@@ -64,8 +66,8 @@ class OrderDetailScreen extends StatelessWidget {
             box(Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(orderStatusText(order.status),
-                    style: Theme.of(context).textTheme.titleLarge!.apply(color: orderStatusColor(order.status))),
+                Text(orderStatusLabel(order),
+                    style: Theme.of(context).textTheme.titleLarge!.apply(color: orderStatusColorFor(order))),
                 const SizedBox(height: TSizes.xs),
                 Text('Placed on ${THelperFunctions.getFormattedData(order.date)}',
                     style: Theme.of(context).textTheme.bodyMedium),
@@ -102,8 +104,23 @@ class OrderDetailScreen extends StatelessWidget {
                 amountRow('Order Total', money(order.total), bold: true),
                 const Divider(),
                 amountRow('Payment', order.paymentMethodName),
+                amountRow('Payment status', order.paymentStatusName),
+                if (order.awaitingPayment && order.paymentExpiresAt != null)
+                  amountRow('Pay before', DateFormat('h:mm a').format(order.paymentExpiresAt!)),
               ],
             )),
+
+            //Pay now (card orders still waiting for payment)
+            if (order.awaitingPayment) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Get.off(() => CardPaymentScreen(order: order)),
+                  child: Text('Pay Now ${money(order.total)}'),
+                ),
+              ),
+              const SizedBox(height: TSizes.spaceBtwItems),
+            ],
 
             //Address
             box(Column(
