@@ -1,4 +1,6 @@
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/screens/cart/cart.dart';
 import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_add_to_cart.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/widgets/product_attributes.dart';
@@ -12,13 +14,37 @@ import 'package:iconsax/iconsax.dart';
 import 'package:readmore/readmore.dart';
 
 import '../../../../utils/constants/size.dart';
-class ProductDetail extends StatelessWidget {
+class ProductDetail extends StatefulWidget {
   const ProductDetail({super.key, required this.product});
 
   final ProductModel product;
 
   @override
+  State<ProductDetail> createState() => _ProductDetailState();
+}
+
+class _ProductDetailState extends State<ProductDetail> {
+  /// The size chosen with the chips (null until one is chosen).
+  ProductVariationModel? variation;
+
+  /// Checkout button: put the item in the cart (if it is not there yet)
+  /// and open the cart.
+  Future<void> _checkout() async {
+    final cart = CartController.instance;
+    final product = widget.product;
+    if (product.hasVariations && variation == null) {
+      await cart.addToCart(product); // shows "Choose a size"
+      return;
+    }
+    final alreadyInCart = cart.quantityInCart(product.id, variation?.id) > 0;
+    if (alreadyInCart || await cart.addToCart(product, variation: variation)) {
+      Get.to(() => const CartScreen());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final product = widget.product;
     // Warranty, shipping and returns, when the product has them
     final extras = [
       if (product.warranty.isNotEmpty) (Iconsax.shield_tick, product.warranty),
@@ -53,7 +79,10 @@ class ProductDetail extends StatelessWidget {
 
                   //Attributes (sizes)
                   if (product.hasVariations) ...[
-                    TProductAttributes(product: product),
+                    TProductAttributes(
+                      product: product,
+                      onChanged: (v) => setState(() => variation = v),
+                    ),
                     const SizedBox(height: TSizes.spaceBtwSections,),
                   ],
 
@@ -61,7 +90,7 @@ class ProductDetail extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                        onPressed: (){},
+                        onPressed: _checkout,
                         child: const Text('CheckOut')),
                   ),
                   const   SizedBox(height: TSizes.spaceBtwSections,),
@@ -103,7 +132,7 @@ Row(
 ),
 
                const   SizedBox(height: TSizes.spaceBtwSections,),
-                  const TBottomAddToCart()
+                  TBottomAddToCart(product: product, variation: variation)
 
                 ],
               ),

@@ -33,7 +33,7 @@ class TFavouriteIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(100),
         color: backGroundColor!=null ? backGroundColor!:  darkMode ? TColors.black : TColors.white,
       ),
-      child: IconButton(onPressed: (){},
+      child: IconButton(onPressed: onPressed,
         icon: Icon(icon,
         color: color,
           size: size,

@@ -36,9 +36,6 @@ class TImages {
   static const String onBoardingImage2 = "assets/images/onboarding_images/sammy-line-shopping.gif";
   static const String onBoardingImage3 = "assets/images/onboarding_images/sammy-line-delivery.gif";
 
-  // -- Products
-  static const String productImage1 = "assets/images/products/nike-shoes.png";
-
   // -- Product Reviews
   static const String userProfileImage1 = "assets/images/products/user_img.jpg";
   static const String userProfileImage2 = "assets/images/products/user_img.jpg";

@@ -1,4 +1,5 @@
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
+import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../utils/constants/colors.dart';
@@ -42,7 +43,8 @@ class TCouponCode extends StatelessWidget {
           SizedBox(
               width: 80,
               child: ElevatedButton(
-                  onPressed: () {},
+                  // Coupon codes are not available yet
+                  onPressed: () => TLoaders.customToast(message: 'Coupons are coming soon'),
                   style: ElevatedButton.styleFrom(
                       foregroundColor: darkMode
                           ? TColors.white.withOpacity(0.5)

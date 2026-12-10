@@ -85,4 +85,29 @@ return null;
 
 
 
+
+  /// Phone number for a delivery address: 10-15 digits, may start with +
+  /// (e.g. 03001234567 or +923001234567). Spaces and dashes are ignored.
+  static String? validateAddressPhone(String? value){
+    final phone = (value ?? '').replaceAll(RegExp(r'[\s-]'), '');
+    if (phone.isEmpty) return 'Phone number is required';
+    if (!RegExp(r'^\+?\d{10,15}$').hasMatch(phone)) {
+      return 'Enter 10-15 digits, e.g. 03001234567';
+    }
+    return null;
+  }
+
+  /// Required text with a maximum length (address fields).
+  static String? validateRequiredText(String fieldName, String? value, {int max = 100}){
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return '$fieldName is required';
+    if (text.length > max) return '$fieldName is too long';
+    return null;
+  }
+
+  /// Optional text with a maximum length (address fields).
+  static String? validateOptionalText(String fieldName, String? value, {int max = 100}){
+    if ((value ?? '').trim().length > max) return '$fieldName is too long';
+    return null;
+  }
 }

@@ -5,13 +5,12 @@ import 'package:e_commerce/common/widgets/texts/product_title_texts.dart';
 import 'package:e_commerce/features/shop/controllers/product_controller.dart';
 import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/features/shop/screens/prduct_details/product_detail.dart';
+import 'package:e_commerce/common/product/cart/product_card_buttons.dart';
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 
 import '../../../../utils/constants/colors.dart';
 import '../../../../utils/constants/size.dart';
 import '../../../../utils/helpers/helper_functions.dart';
-import '../../../icons/t_circular_icon.dart';
 import '../../../styles/shadows.dart';
 import '../../../widgets/texts/t_brand_title_text_with_verified_icon.dart';
 import 'package:get/get.dart';
@@ -67,14 +66,10 @@ class TProductCartVertical extends StatelessWidget {
 
                     ),
                   ),
-              const     Positioned(
+              Positioned(
                     top: 0,
                     right: 0,
-                    child: TFavouriteIcon(
-                      icon: Iconsax.heart5,
-                      color: Colors.red,
-
-                    ),
+                    child: TProductFavouriteButton(product: product),
                   )
 
                 ],
@@ -116,21 +111,7 @@ class TProductCartVertical extends StatelessWidget {
                          ),
                        ),
                      ),
-                     Container(
-                       decoration: const BoxDecoration(
-                         color: TColors.dark,
-                         borderRadius: BorderRadius.only(
-                             topLeft: Radius.circular(TSizes.borderRadiusMd),
-                             bottomRight: Radius.circular(TSizes.productItemWidth)
-                         ),
-
-                       ),
-                       child: const SizedBox(
-                           width: TSizes.iconLg*1.2,
-                           height: TSizes.iconLg*1.2,
-                           child: Center(
-                               child: Icon(Iconsax.add, color: Colors.white,))),
-                     )
+                     TProductAddToCartButton(product: product)
                    ],
                  )
 

@@ -2,7 +2,11 @@ import 'package:e_commerce/features/authentication/screens/bottom_navigation.dar
 import 'package:e_commerce/features/authentication/screens/login/login.dart';
 import 'package:e_commerce/features/authentication/screens/onBoarding/onboarding_screen.dart';
 import 'package:e_commerce/features/authentication/screens/signup.widgets/verify_email.dart';
+import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
 import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
+import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
+import 'package:e_commerce/features/shop/controllers/order_controller.dart';
+import 'package:e_commerce/features/shop/controllers/wishlist_controller.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -235,6 +239,11 @@ class AuthenticationRepository extends GetxController {
     if (Get.isRegistered<UserController>()) {
       Get.delete<UserController>(force: true);
     }
+    // Cart, wishlist, addresses and orders belong to the user too
+    if (Get.isRegistered<CartController>()) Get.delete<CartController>(force: true);
+    if (Get.isRegistered<WishlistController>()) Get.delete<WishlistController>(force: true);
+    if (Get.isRegistered<AddressController>()) Get.delete<AddressController>(force: true);
+    if (Get.isRegistered<OrderController>()) Get.delete<OrderController>(force: true);
   }
 
   /* federated identity and social sign in*/
