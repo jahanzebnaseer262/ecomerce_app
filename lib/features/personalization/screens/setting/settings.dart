@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import '../../../../common/widgets/list_tiles/tuser_tiles.dart';
 import '../../../../utils/constants/colors.dart';
 import '../../../../utils/constants/size.dart';
+import '../../../../utils/helpers/helper_functions.dart';
 import '../../../shop/screens/order/widgets/order.dart';
 class Settings extends StatelessWidget {
   const Settings({super.key});
@@ -88,8 +89,8 @@ class Settings extends StatelessWidget {
                 TSettingMenuTiles(
                   icon: Iconsax.security,
                   title: 'Privacy',
-                  subTitle: 'Set data usage and connected devices',
-                  onTap: (){},
+                  subTitle: 'Privacy policy and terms of use',
+                  onTap: () => THelperFunctions.openWebPage('privacy.html'),
                 ),
                 //App setting
               const  SizedBox(height: TSizes.spaceBtwSections,),

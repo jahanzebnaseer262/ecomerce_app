@@ -1,5 +1,4 @@
 import 'package:e_commerce/features/authentication/controllers/login/login_controller.dart';
-import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/material.dart';
 
 import '../../../utils/constants/colors.dart';
@@ -21,7 +20,8 @@ class TSocialButton extends StatelessWidget {
         Container(
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(100),border: Border.all(color: TColors.grey)),
             child: IconButton(
-
+              tooltip: 'Sign in with Google',
+              padding: const EdgeInsets.all(TSizes.sm),
               icon: const Image(
                   height: TSizes.iconMd,
                   width: TSizes.iconMd,
@@ -30,20 +30,6 @@ class TSocialButton extends StatelessWidget {
             )
 
         ),
-        const   SizedBox(width: TSizes.spaceBtwItems,),
-        Container(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(100),border: Border.all(color: TColors.grey)),
-            child: IconButton(
-
-              icon: const Image(
-                  height: TSizes.iconMd,
-                  width: TSizes.iconMd,
-                  image: AssetImage(TImages.facebook)),
-              onPressed: () => TLoaders.customToast(
-                  message: 'Facebook login is coming soon'),
-            )
-
-        )
       ],
     );
   }

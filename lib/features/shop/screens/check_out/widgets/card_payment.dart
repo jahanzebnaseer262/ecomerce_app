@@ -21,19 +21,29 @@ class CardPaymentScreen extends StatefulWidget {
   State<CardPaymentScreen> createState() => _CardPaymentScreenState();
 }
 
-class _CardPaymentScreenState extends State<CardPaymentScreen> {
+class _CardPaymentScreenState extends State<CardPaymentScreen> with WidgetsBindingObserver {
   late final CardPaymentController controller;
 
   @override
   void initState() {
     super.initState();
     controller = Get.put(CardPaymentController(widget.order), tag: widget.order.id);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     Get.delete<CardPaymentController>(tag: widget.order.id);
     super.dispose();
+  }
+
+  /// Back in the app (e.g. from Safepay's page): check the payment at once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && controller.pageOpened.value) {
+      controller.checkStatus();
+    }
   }
 
   void _payLater() {
@@ -138,7 +148,16 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
               const SizedBox(height: TSizes.spaceBtwSections),
 
               //Pay button, or what went wrong
-              if (controller.isStarting.value)
+              if (controller.timeIsUp) ...[
+                Text(
+                  "Time to pay is up. If you've just paid, we're confirming it now; "
+                  'otherwise this order will be cancelled automatically.',
+                  style: textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: TSizes.spaceBtwItems),
+                const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+              ] else if (controller.isStarting.value)
                 const Center(child: CircularProgressIndicator())
               else if (controller.checkoutUrl.value == null) ...[
                 Text(controller.error.value ?? 'Card payments are not available right now.',
@@ -154,7 +173,7 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
                 ),
 
               //Waiting for Safepay's confirmation
-              if (controller.pageOpened.value) ...[
+              if (controller.pageOpened.value && !controller.timeIsUp) ...[
                 const SizedBox(height: TSizes.spaceBtwSections),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

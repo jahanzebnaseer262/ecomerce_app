@@ -1,5 +1,6 @@
 import 'package:e_commerce/common/custom_shapes/containers/circular_container.dart';
 import 'package:e_commerce/common/widgets/texts/section_heading.dart';
+import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
 import 'package:e_commerce/features/shop/controllers/order_controller.dart';
 import 'package:e_commerce/utils/constants/size.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
@@ -22,13 +23,20 @@ class TBillingPaymentSection extends StatelessWidget {
           showActionButton: false,
         ),
         const SizedBox(height: TSizes.spaceBtwItems/2,),
-        Obx(() => Column(
+        Obx(() {
+          // Couriers collect cash only in Pakistan: other countries pay by card
+          final domestic = CartController.instance.isDomesticDelivery;
+          if (!domestic && controller.paymentMethod.value == 'cod') {
+            WidgetsBinding.instance.addPostFrameCallback((_) => controller.paymentMethod.value = 'card');
+          }
+          return Column(
           children: [
             _PaymentOption(
               icon: Iconsax.money,
               title: 'Cash on Delivery',
-              subtitle: 'Pay when your order arrives',
-              selected: controller.paymentMethod.value == 'cod',
+              subtitle: domestic ? 'Pay when your order arrives' : 'Only for addresses in Pakistan',
+              selected: domestic && controller.paymentMethod.value == 'cod',
+              enabled: domestic,
               onTap: () => controller.paymentMethod.value = 'cod',
             ),
             _PaymentOption(
@@ -39,7 +47,8 @@ class TBillingPaymentSection extends StatelessWidget {
               onTap: () => controller.paymentMethod.value = 'card',
             ),
           ],
-        )),
+        );
+        }),
       ],
     );
   }
@@ -52,6 +61,7 @@ class _PaymentOption extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     required this.onTap,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -59,12 +69,15 @@ class _PaymentOption extends StatelessWidget {
   final String subtitle;
   final bool selected;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final darkMode = THelperFunctions.isDarkMode(context);
-    return InkWell(
-      onTap: onTap,
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: InkWell(
+      onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(TSizes.cardRadiusMd),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: TSizes.sm),
@@ -92,6 +105,7 @@ class _PaymentOption extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

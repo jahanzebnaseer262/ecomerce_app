@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../constants/supabase_config.dart';
 
 class THelperFunctions{
   static Color? getColor(String value){
@@ -52,6 +55,13 @@ class THelperFunctions{
     }
 
   }
+/// Open one of the shop's web pages, e.g. 'privacy.html' or 'terms.html'.
+static Future<void> openWebPage(String page) async {
+  final opened = await launchUrl(Uri.parse('${SupabaseConfig.webAppUrl}/$page'),
+      mode: LaunchMode.externalApplication);
+  if (!opened) showSnackBar('Could not open the page. Please try again.');
+}
+
 static void showSnackBar(String message){
 ScaffoldMessenger.of(Get.context!).showSnackBar(
 

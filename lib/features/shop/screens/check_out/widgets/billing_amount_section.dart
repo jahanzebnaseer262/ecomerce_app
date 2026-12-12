@@ -53,7 +53,14 @@ class TBillingAmountSection extends StatelessWidget {
               Text(money(cart.total), style: Theme.of(context).textTheme.titleMedium,)
             ],
           ),
-          if (cart.shippingFee > 0) ...[
+          if (!cart.isDomesticDelivery) ...[
+            const SizedBox(height: TSizes.spaceBtwItems/2,),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('International shipping',
+                  style: Theme.of(context).textTheme.labelMedium),
+            ),
+          ] else if (cart.shippingFee > 0) ...[
             const SizedBox(height: TSizes.spaceBtwItems/2,),
             Align(
               alignment: Alignment.centerLeft,

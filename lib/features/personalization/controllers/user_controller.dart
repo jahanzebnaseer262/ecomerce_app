@@ -153,7 +153,9 @@ Future<void> reAuthenticateEmailAndPasswordUser() async {
   try {
     TFullScreenLoader.openLoadingDialog('Processing...', TImages.dockerAnimation);
     await supaBase.auth.signInWithPassword(
-        email: currentEmail, password: password.text.trim());
+        email: currentEmail,
+        password: password.text.trim(),
+        captchaToken: await AuthenticationRepository.captchaToken());
     TFullScreenLoader.stopLoading();
   } catch (e) {
     TFullScreenLoader.stopLoading();

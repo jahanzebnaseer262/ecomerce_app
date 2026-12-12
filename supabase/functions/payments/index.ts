@@ -10,6 +10,10 @@ import { checkoutUrl, createCheckoutToken, createTracker, CURRENCY, describeErro
 import { settleTracker } from "../_shared/payments.ts";
 
 const MAX_ATTEMPTS_PER_ORDER = 10;
+/** Ask Safepay about the same payment at most once per this time. */
+const CHECK_INTERVAL_MS = 3000;
+/** No new payment page when less time than this is left to pay. */
+const MIN_TIME_TO_PAY_MS = 2 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const cors = {
@@ -115,10 +119,28 @@ Deno.serve(async (req) => {
     let reusableTracker: string | undefined;
     for (const attempt of (attempts ?? []).slice(0, 3)) {
       if (!["created", "refunding", "refund_failed"].includes(attempt.status)) continue;
+      const isLatest = attempt === attempts![0];
+      const isRecent = Date.now() - Date.parse(attempt.created_at) < 50 * 60 * 1000;
+
+      // Throttle: claim this payment for a Safepay check only if nobody
+      // checked it in the last few seconds (one atomic update).
+      const cutoff = new Date(Date.now() - CHECK_INTERVAL_MS).toISOString();
+      const { data: claimed, error: claimError } = await db
+        .from("payment_attempts")
+        .update({ checkedAt: new Date().toISOString() })
+        .eq("tracker", attempt.tracker)
+        .or(`checkedAt.is.null,checkedAt.lt."${cutoff}"`)
+        .select("tracker");
+      if (claimError) throw claimError;
+      if (!claimed || claimed.length === 0) {
+        // Checked moments ago: answer from the database instead.
+        if (isLatest && isRecent && attempt.status === "created") reusableTracker = attempt.tracker;
+        continue;
+      }
+
       try {
         const state = await settleTracker(db, attempt.tracker);
-        if (state === "TRACKER_STARTED" && attempt === attempts![0] &&
-            Date.now() - Date.parse(attempt.created_at) < 50 * 60 * 1000) {
+        if (state === "TRACKER_STARTED" && isLatest && isRecent) {
           reusableTracker = attempt.tracker;
         }
       } catch (e) {
@@ -144,6 +166,16 @@ Deno.serve(async (req) => {
         error: expired
           ? "The 30 minutes to pay for this order have run out, so it was cancelled. Please place a new order."
           : "This order can no longer be paid.",
+      });
+    }
+    const msLeft = order.paymentExpiresAt === null ? Infinity : Date.parse(order.paymentExpiresAt) - Date.now();
+    if (msLeft < MIN_TIME_TO_PAY_MS) {
+      return reply(409, {
+        ...summary(order),
+        error: msLeft <= 0
+          ? "The 30 minutes to pay for this order have run out. Please place a new order."
+          : "Less than 2 minutes are left to pay for this order, which is not enough to finish safely. " +
+            "Please place a new order; this one will be cancelled automatically.",
       });
     }
     if ((attempts?.length ?? 0) >= MAX_ATTEMPTS_PER_ORDER && !reusableTracker) {
