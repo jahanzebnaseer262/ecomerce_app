@@ -1,5 +1,4 @@
 import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
-import 'package:e_commerce/features/personalization/screens/address/widgets/add_new_address.dart';
 import 'package:e_commerce/features/personalization/screens/address/widgets/single_adress.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -24,7 +23,7 @@ class TBillingAddressSection extends StatelessWidget {
             text: 'Shipping Address',
             buttonTitle: address == null ? 'Add' : 'Change',
             onPressed: () => address == null
-                ? Get.to(() => const AddNewAddress())
+                ? AddressController.instance.openAddAddress()
                 : _chooseAddress(context, controller),
           ),
           if (address == null)
@@ -83,7 +82,7 @@ class TBillingAddressSection extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: () {
                       Get.back();
-                      Get.to(() => const AddNewAddress());
+                      AddressController.instance.openAddAddress();
                     },
                     icon: const Icon(Iconsax.add),
                     label: const Text('Add new address'),

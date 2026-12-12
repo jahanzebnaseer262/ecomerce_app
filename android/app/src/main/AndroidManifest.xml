@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="e_commerce"
+        android:label="T-Store"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"> <!-- Needed for some API calls -->
 
@@ -29,6 +29,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Back to the app after paying: tstore://payment-complete
+                 (the "Return to T-Store" button on payment_complete.html) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="tstore"
+                    android:host="payment-complete" />
             </intent-filter>
 
             <!-- 🔗 Supabase Deep Linking (Keep this as needed) -->

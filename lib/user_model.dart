@@ -9,6 +9,9 @@ class UserModel {
   String phoneNumber;
   String profilePicture;
 
+  /// When the account was created.
+  final DateTime? createdAt;
+
   UserModel({
     required this.id,
     required this.username,
@@ -17,6 +20,7 @@ class UserModel {
     required this.firstName,
     required this.lastName,
     required this.profilePicture,
+    this.createdAt,
   });
 
   // Helper function to get full name
@@ -63,6 +67,7 @@ class UserModel {
         email: json["email"]??" ",
         phoneNumber: json["phoneNumber"]??" ",
         profilePicture: json["profilePicture"]??" ",
+        createdAt: DateTime.tryParse(json["created_at"] ?? '')?.toLocal(),
       );
     }else{
       return UserModel.empty();

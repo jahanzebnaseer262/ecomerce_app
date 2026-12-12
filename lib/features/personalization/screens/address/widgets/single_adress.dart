@@ -68,6 +68,12 @@ class TSingleAddress extends StatelessWidget {
                   Text(address.phoneNumber, maxLines: 1, overflow: TextOverflow.ellipsis,),
                   const SizedBox(height: TSizes.sm/2,),
                   Text(address.fullAddress, softWrap: true,),
+                  // Saved before addresses were checked on the map: can't be used for orders
+                  if (!address.verified) ...[
+                    const SizedBox(height: TSizes.sm/2,),
+                    Text('Not verified: delete it and add it again to use it for orders',
+                        style: Theme.of(context).textTheme.labelMedium!.apply(color: Colors.orange)),
+                  ],
                 ],
               ),
             )

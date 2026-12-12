@@ -4,6 +4,7 @@ import 'package:e_commerce/features/shop/models/product_model.dart';
 import 'package:e_commerce/utils/helpers/pricing_calculator.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
+import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
 import 'package:get/get.dart';
 
 /// The signed-in user's cart, saved in Supabase so it is the same on
@@ -31,9 +32,16 @@ class CartController extends GetxController {
   /// Number of items (for the badge on the cart icon).
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
   double get subtotal => items.fold(0.0, (sum, i) => sum + i.lineTotal);
-  double get shippingFee => TPricingCalculator.shippingCost(subtotal);
+  double get shippingFee => TPricingCalculator.shippingCost(subtotal, domestic: isDomesticDelivery);
   double get taxAmount => TPricingCalculator.tax(subtotal);
-  double get total => TPricingCalculator.total(subtotal);
+  double get total => TPricingCalculator.total(subtotal, domestic: isDomesticDelivery);
+
+  /// Delivery to Pakistan (domestic shipping, Cash on Delivery possible),
+  /// decided by the selected address.
+  bool get isDomesticDelivery {
+    if (!Get.isRegistered<AddressController>()) return true;
+    return AddressController.instance.selectedAddress?.isDomestic ?? true;
+  }
 
   Future<void> fetchCart() async {
     try {

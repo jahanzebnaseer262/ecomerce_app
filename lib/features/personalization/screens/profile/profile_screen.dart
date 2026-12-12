@@ -4,11 +4,14 @@ import 'package:e_commerce/common/widgets/texts/section_heading.dart';
 import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
 import 'package:e_commerce/features/personalization/screens/profile/update/change_name.dart';
 import 'package:e_commerce/features/personalization/screens/profile/widgets/profile_menu.dart';
+import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:get/get.dart';
 import '../../../../utils/constants/image_strings.dart';
 import '../../../../utils/constants/size.dart';
+import '../../../../utils/helpers/helper_functions.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -66,8 +69,7 @@ class ProfileScreen extends StatelessWidget {
 
                  ProfileMenu(
                   title: 'userName',
-                  value: controller.user.value.fullName,
-                  onPressed: (){},
+                  value: controller.user.value.username,
                 ),
 
               const    SizedBox(height: TSizes.spaceBtwItems,),
@@ -81,29 +83,28 @@ class ProfileScreen extends StatelessWidget {
               ProfileMenu(
                 title: 'userId',
                 value: controller.user.value.id,
-                onPressed: (){},
+                icon: Iconsax.copy,
+                onPressed: () => _copy('User ID', controller.user.value.id),
               ),
               ProfileMenu(
                 title: 'Email',
                 value: controller.user.value.email,
                 icon: Iconsax.copy,
-                onPressed: (){},
+                onPressed: () => _copy('Email', controller.user.value.email),
               ),
               ProfileMenu(
                 title: 'Phone Number',
-                value: controller.user.value.phoneNumber,
-                onPressed: (){},
+                value: controller.user.value.phoneNumber.trim().isEmpty
+                    ? 'Not added'
+                    : controller.user.value.phoneNumber,
               ),
               ProfileMenu(
-                title: 'Gender',
-                value: 'Male',
-                onPressed: (){},
+                title: 'Member since',
+                value: controller.user.value.createdAt == null
+                    ? '-'
+                    : THelperFunctions.getFormattedData(controller.user.value.createdAt!),
               ),
-              ProfileMenu(
-                title: 'Date of Birth',
-                value: '26 oct 1997',
-                onPressed: (){},
-              ),
+              const    SizedBox(height: TSizes.spaceBtwItems,),
               const  Divider(),
               const    SizedBox(height: TSizes.spaceBtwItems,),
               Center(
@@ -121,6 +122,10 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
+
+  /// Copy a value (e.g. the email) to the clipboard.
+  static Future<void> _copy(String label, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    TLoaders.customToast(message: '$label copied', duration: const Duration(milliseconds: 1500));
+  }
 }
-
-

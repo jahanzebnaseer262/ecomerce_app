@@ -8,3 +8,7 @@ verify_jwt = true
 # signature instead.
 [functions.safepay-webhook]
 verify_jwt = false
+
+# Checked address saving (real cities, postal codes and mobile numbers).
+[functions.addresses]
+verify_jwt = true

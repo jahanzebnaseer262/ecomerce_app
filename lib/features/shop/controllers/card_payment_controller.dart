@@ -9,6 +9,7 @@ import 'package:e_commerce/features/shop/controllers/product_controller.dart';
 import 'package:e_commerce/features/shop/models/order_model.dart';
 import 'package:e_commerce/utils/constants/enums.dart';
 import 'package:e_commerce/utils/constants/image_strings.dart';
+import 'package:e_commerce/utils/constants/supabase_config.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -42,6 +43,10 @@ class CardPaymentController extends GetxController {
 
   bool get isCancelled => orderStatus.value == 'cancelled';
 
+  /// The 30 minutes to pay are over (the order may still be confirmed if a
+  /// payment was made at the last moment).
+  bool get timeIsUp => expiresAt.value != null && secondsLeft.value == 0;
+
   @override
   void onInit() {
     super.onInit();
@@ -65,9 +70,13 @@ class CardPaymentController extends GetxController {
     isStarting.value = true;
     error.value = null;
     try {
-      // On the web, Safepay sends the customer to a small "you can close
-      // this tab" page afterwards.
-      final returnUrl = kIsWeb ? '${Uri.base.origin}/payment_complete.html' : null;
+      // Afterwards Safepay sends the customer to our small "payment
+      // finished" page. On phones it offers a button back into the app.
+      final returnUrl = kIsWeb
+          ? '${Uri.base.origin}/payment_complete.html'
+          : SupabaseConfig.webAppUrl.isEmpty
+              ? null
+              : '${SupabaseConfig.webAppUrl}/payment_complete.html?app=1';
       final state = await _repository.startCardPayment(order.id, returnUrl: returnUrl);
       _apply(state);
       checkoutUrl.value = state.checkoutUrl;
@@ -157,6 +166,8 @@ class CardPaymentController extends GetxController {
         paymentStatus.value == 'unpaid' && !isCancelled) {
       _checkedAfterExpiry = true;
       checkStatus();
+      // A payment made at the last moment can still arrive: keep checking.
+      _poll ??= Timer.periodic(const Duration(seconds: 5), (_) => checkStatus());
     }
   }
 }

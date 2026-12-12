@@ -1,11 +1,19 @@
+﻿import 'dart:async';
+
 import 'package:e_commerce/common/widgets/appbar.dart';
 import 'package:e_commerce/features/personalization/controllers/address_controller.dart';
+import 'package:e_commerce/features/shop/models/address_model.dart';
 import 'package:e_commerce/utils/validators/validation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../../utils/constants/size.dart';
+
+/// Delivery address form. Country, state/province and city are chosen from
+/// lists of real places; the street and postal code are typed and checked
+/// (also on the server, which saves the address).
 class AddNewAddress extends StatelessWidget {
   const AddNewAddress({super.key});
 
@@ -22,95 +30,128 @@ class AddNewAddress extends StatelessWidget {
             padding: const EdgeInsets.all(TSizes.defaultSpace),
         child: Form(
             key: controller.formKey,
-            child: Column(
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Obx(() {
+              final country = controller.selectedCountry.value;
+              final state = controller.selectedState.value;
+              final city = controller.selectedCity.value;
+              final listsLoading = controller.isLoadingLists.value;
+              return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (listsLoading) const LinearProgressIndicator(minHeight: 2),
+                if (listsLoading) const SizedBox(height: TSizes.spaceBtwInputFields),
+
+                //Country
+                _ListField<GeoCountry>(
+                  textController: controller.countryText,
+                  label: 'Country',
+                  icon: Iconsax.global,
+                  options: (query) => _filter(controller.countries, query),
+                  onSelected: controller.chooseCountry,
+                  onTyped: controller.onCountryTyped,
+                  validator: (_) => country == null ? 'Choose your country from the list' : null,
+                ),
+                const SizedBox(height: TSizes.spaceBtwInputFields,),
+
+                //State / Province
+                _ListField<GeoState>(
+                  key: ValueKey('state-${country?.id}'),
+                  textController: controller.stateText,
+                  label: TValidator.isPakistanCode(country?.iso2) ? 'Province' : 'State / Province',
+                  icon: Iconsax.map,
+                  enabled: country != null,
+                  options: (query) => _filter(controller.states, query),
+                  onSelected: controller.chooseState,
+                  onTyped: controller.onStateTyped,
+                  validator: (_) => state == null ? 'Choose your state or province from the list' : null,
+                ),
+                const SizedBox(height: TSizes.spaceBtwInputFields,),
+
+                //City
+                _ListField<GeoCity>(
+                  key: ValueKey('city-${state?.id}'),
+                  textController: controller.cityText,
+                  label: 'City',
+                  icon: Iconsax.building,
+                  enabled: state != null,
+                  options: controller.searchCities,
+                  searchDelay: const Duration(milliseconds: 250),
+                  onSelected: controller.chooseCity,
+                  onTyped: controller.onCityTyped,
+                  validator: (_) => city == null ? 'Choose your city from the list' : null,
+                ),
+                const SizedBox(height: TSizes.spaceBtwInputFields,),
+
+                //Street (typed)
+                TextFormField(
+                  controller: controller.street,
+                  textCapitalization: TextCapitalization.words,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r"[\p{L}\p{N} ,.#/\-'()]", unicode: true)),
+                    LengthLimitingTextInputFormatter(200),
+                  ],
+                  validator: TValidator.validateStreet,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Iconsax.building_31),
+                    labelText: 'Street Address',
+                    hintText: 'House 12, Street 4, Block B',
+                  ),
+                ),
+
+                //Postal code (only in countries that use them)
+                if (country?.hasPostalCodes ?? true) ...[
+                  const SizedBox(height: TSizes.spaceBtwInputFields,),
+                  TextFormField(
+                    controller: controller.postalCode,
+                    textCapitalization: TextCapitalization.characters,
+                    keyboardType: TValidator.isPakistanCode(country?.iso2) ? TextInputType.number : TextInputType.text,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 \-]')),
+                      LengthLimitingTextInputFormatter(12),
+                    ],
+                    validator: (v) => TValidator.validatePostalCode(v, country: country, state: state, city: city),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Iconsax.code),
+                      labelText: 'Postal Code',
+                      hintText: country?.postalExample,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: TSizes.spaceBtwInputFields,),
+
+                //Who receives the order
                 TextFormField(
                   controller: controller.name,
                   textCapitalization: TextCapitalization.words,
-                  validator: (v) => TValidator.validateRequiredText('Name', v),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r"[\p{L} .'\-]", unicode: true)),
+                    LengthLimitingTextInputFormatter(60),
+                  ],
+                  validator: TValidator.validatePersonName,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Iconsax.user),
-                    labelText: 'Name'
+                    labelText: 'Full Name',
+                    hintText: 'First and last name',
                   ),
-
                 ),
-             const   SizedBox(height: TSizes.spaceBtwInputFields,),
+                const SizedBox(height: TSizes.spaceBtwInputFields,),
                 TextFormField(
                   controller: controller.phoneNumber,
                   keyboardType: TextInputType.phone,
-                  validator: TValidator.validateAddressPhone,
-                  decoration: const InputDecoration(
-                      prefixIcon: Icon(Iconsax.mobile),
-                      labelText: 'Phone Number'
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-\s()]')),
+                    LengthLimitingTextInputFormatter(20),
+                  ],
+                  validator: (v) => TValidator.validateAddressPhone(v, countryCode: country?.iso2),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Iconsax.mobile),
+                    labelText: 'Mobile Number',
+                    hintText: TValidator.isPakistanCode(country?.iso2) ? '0300 1234567' : 'With country code, e.g. +44 7400 123456',
                   ),
-
                 ),
-                const   SizedBox(height: TSizes.spaceBtwInputFields,),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: controller.street,
-                        validator: (v) => TValidator.validateRequiredText('Street', v, max: 200),
-                        decoration: const InputDecoration(
-                            prefixIcon: Icon(Iconsax.building_31),
-                            labelText: 'Street'
-                        ),),
-                    ),
-                  const  SizedBox(width: TSizes.spaceBtwInputFields,),
-                    Expanded(
-                      child: TextFormField(
-                        controller: controller.postalCode,
-                        keyboardType: TextInputType.number,
-                        validator: (v) => TValidator.validateOptionalText('Postal code', v, max: 20),
-                        decoration: const InputDecoration(
-                            prefixIcon: Icon(Iconsax.code),
-                            labelText: 'Postal Code'
-                        ),),
-                    ),
-                  ],
-                ),
-                const  SizedBox(height: TSizes.spaceBtwInputFields,),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: controller.city,
-                        textCapitalization: TextCapitalization.words,
-                        validator: (v) => TValidator.validateRequiredText('City', v),
-                        decoration: const InputDecoration(
-                            prefixIcon: Icon(Iconsax.building),
-                            labelText: 'City'
-                        ),),
-                    ),
-                    const  SizedBox(width: TSizes.spaceBtwInputFields,),
-                    Expanded(
-                      child: TextFormField(
-                        controller: controller.state,
-                        textCapitalization: TextCapitalization.words,
-                        validator: (v) => TValidator.validateOptionalText('State', v),
-                        decoration: const InputDecoration(
-                            prefixIcon: Icon(Iconsax.activity),
-                            labelText: 'State'
-                        ),),
-                    ),
-                  ],
-                ),
-                const  SizedBox(height: TSizes.spaceBtwInputFields,),
-                TextFormField(
-                  controller: controller.country,
-                  textCapitalization: TextCapitalization.words,
-                  validator: (v) => TValidator.validateRequiredText('Country', v),
-                  decoration: const InputDecoration(
-                      prefixIcon: Icon(Iconsax.global),
-                      labelText: 'Country'
-                  ),),
-             const   SizedBox(height: TSizes.defaultSpace,),
-                SizedBox(width: double.infinity,
-                child: Obx(
-                  () => ElevatedButton(
+                const SizedBox(height: TSizes.defaultSpace,),
+                ElevatedButton(
                       onPressed: controller.isSaving.value
                           ? null
                           : () async {
@@ -120,12 +161,130 @@ class AddNewAddress extends StatelessWidget {
                                 Navigator.of(context).pop();
                               }
                             },
-                      child: Text(controller.isSaving.value ? 'Saving...' : 'Save')),
-                ),
-                )
+                      child: Text(controller.isSaving.value ? 'Checking address...' : 'Save')),
               ],
-            )),
+            );
+            })),
+        ),
+      ),
+    );
+  }
 
+  /// Items whose name starts with (then contains) the query.
+  static List<T> _filter<T>(List<T> items, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return items;
+    final starts = items.where((i) => i.toString().toLowerCase().startsWith(q));
+    final contains = items.where((i) {
+      final name = i.toString().toLowerCase();
+      return !name.startsWith(q) && name.contains(q);
+    });
+    return [...starts, ...contains];
+  }
+}
+
+/// A text field that shows a filtered list of choices (country, state, city).
+/// Only a value picked from the list counts as chosen.
+class _ListField<T extends Object> extends StatefulWidget {
+  const _ListField({
+    super.key,
+    required this.textController,
+    required this.label,
+    required this.icon,
+    required this.options,
+    required this.onSelected,
+    required this.onTyped,
+    required this.validator,
+    this.enabled = true,
+    this.searchDelay,
+  });
+
+  final TextEditingController textController;
+  final String label;
+  final IconData icon;
+  final FutureOr<List<T>> Function(String query) options;
+  final ValueChanged<T> onSelected;
+  final ValueChanged<String> onTyped;
+  final FormFieldValidator<String> validator;
+  final bool enabled;
+  final Duration? searchDelay; // wait until typing pauses (server searches)
+
+  @override
+  State<_ListField<T>> createState() => _ListFieldState<T>();
+}
+
+class _ListFieldState<T extends Object> extends State<_ListField<T>> {
+  final _focusNode = FocusNode();
+  int _request = 0;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<Iterable<T>> _options(TextEditingValue value) async {
+    final request = ++_request;
+    if (widget.searchDelay != null) {
+      await Future.delayed(widget.searchDelay!);
+      if (request != _request) return const [];
+    }
+    final result = await widget.options(value.text);
+    // Hide the list when the text already is the chosen item
+    if (result.length == 1 && result.first.toString().toLowerCase() == value.text.trim().toLowerCase()) {
+      return const [];
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => RawAutocomplete<T>(
+        textEditingController: widget.textController,
+        focusNode: _focusNode,
+        optionsBuilder: _options,
+        displayStringForOption: (o) => o.toString(),
+        onSelected: (o) {
+          widget.onSelected(o);
+          _focusNode.unfocus();
+        },
+        fieldViewBuilder: (context, textController, focusNode, onFieldSubmitted) => TextFormField(
+          controller: textController,
+          focusNode: focusNode,
+          enabled: widget.enabled,
+          textCapitalization: TextCapitalization.words,
+          validator: widget.validator,
+          onChanged: widget.onTyped,
+          decoration: InputDecoration(
+            prefixIcon: Icon(widget.icon),
+            labelText: widget.label,
+            hintText: 'Type to search',
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
+        ),
+        optionsViewBuilder: (context, onSelected, options) => Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(TSizes.cardRadiusMd),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 280, maxWidth: constraints.maxWidth),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final option = options.elementAt(index);
+                  return ListTile(
+                    dense: true,
+                    title: Text(option.toString()),
+                    onTap: () => onSelected(option),
+                  );
+                },
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -59,14 +59,26 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.users (id, email, "firstName", "lastName", username, "phoneNumber")
+  -- Email sign-ups send firstName, lastName, username and phoneNumber.
+  -- Google sign-ups send full_name / given_name / family_name and a photo.
+  insert into public.users (id, email, "firstName", "lastName", username, "phoneNumber", "profilePicture")
   values (
     new.id,
     coalesce(new.email, ''),
-    left(coalesce(new.raw_user_meta_data ->> 'firstName', ''), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'lastName', ''), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'username', ''), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'phoneNumber', ''), 30)
+    left(coalesce(new.raw_user_meta_data ->> 'firstName',
+                  new.raw_user_meta_data ->> 'given_name',
+                  split_part(coalesce(new.raw_user_meta_data ->> 'full_name', ''), ' ', 1), ''), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'lastName',
+                  new.raw_user_meta_data ->> 'family_name',
+                  nullif(trim(substr(coalesce(new.raw_user_meta_data ->> 'full_name', ''),
+                         length(split_part(coalesce(new.raw_user_meta_data ->> 'full_name', ''), ' ', 1)) + 1)), ''),
+                  ''), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'username',
+                  split_part(coalesce(new.email, ''), '@', 1)), 100),
+    left(coalesce(new.raw_user_meta_data ->> 'phoneNumber', ''), 30),
+    -- only a Google photo address (https), nothing else
+    case when coalesce(new.raw_user_meta_data ->> 'avatar_url', '') ~ '^https://[a-z0-9.-]+\.googleusercontent\.com/'
+         then left(new.raw_user_meta_data ->> 'avatar_url', 500) else '' end
   )
   on conflict (id) do nothing;
   return new;
@@ -434,10 +446,10 @@ create policy "Own addresses" on public.addresses for all to authenticated
   using ((select auth.uid()) = "userId")
   with check ((select auth.uid()) = "userId");
 grant select, delete on public.addresses to authenticated;
-grant insert (name, "phoneNumber", street, "postalCode", city, state, country, "isSelected")
-  on public.addresses to authenticated;
-grant update (name, "phoneNumber", street, "postalCode", city, state, country, "isSelected")
-  on public.addresses to authenticated;
+-- New addresses are created only by the server function
+-- supabase/functions/addresses, after the place was checked with the map
+-- service (section 7). The app may only change which one is selected.
+grant update ("isSelected") on public.addresses to authenticated;
 
 -- Orders: read-only for the app. They are created by place_order()
 -- and cancelled by cancel_order() (both in section 7); status changes are made in the
@@ -523,6 +535,9 @@ create table if not exists public.payment_attempts (
   created_at  timestamptz not null default now(),
   "updatedAt" timestamptz not null default now()
 );
+-- When the server last asked Safepay about this payment (to ask at most
+-- once every few seconds, see supabase/functions/payments).
+alter table public.payment_attempts add column if not exists "checkedAt" timestamptz;
 create index if not exists payment_attempts_order_idx
   on public.payment_attempts ("orderId", created_at desc);
 
@@ -563,8 +578,25 @@ as $$
     where t."productId" = p.id;
 $$;
 
--- Cancel card orders whose 30 minutes ran out without payment, and put
--- their items back on sale. Runs every minute (see the end of this section).
+-- When a card order's hold really ends: 30 minutes after it was placed,
+-- plus 5 extra minutes if the customer opened Safepay's payment page, so
+-- someone finishing their payment at the last moment still gets the order.
+-- (The app always shows the 30 minutes.)
+create or replace function public.card_hold_ends(p_order_id uuid, p_expires timestamptz)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_expires + case
+    when exists (select 1 from public.payment_attempts a where a."orderId" = p_order_id)
+    then interval '5 minutes' else interval '0 minutes' end;
+$$;
+revoke all on function public.card_hold_ends(uuid, timestamptz) from public, anon, authenticated;
+
+-- Cancel card orders whose time ran out without payment, and put their
+-- items back on sale. Runs every minute (see the end of this section).
 create or replace function public.expire_unpaid_orders()
 returns integer
 language plpgsql
@@ -578,7 +610,8 @@ begin
   for r in
     select id from public.orders
     where "paymentMethod" = 'card' and "paymentStatus" = 'unpaid'
-      and status = 'pending' and "paymentExpiresAt" <= now()
+      and status = 'pending'
+      and public.card_hold_ends(id, "paymentExpiresAt") <= now()
     for update skip locked
   loop
     update public.orders set status = 'cancelled' where id = r.id;
@@ -598,11 +631,12 @@ stable
 security definer
 set search_path = ''
 as $$
-  select i."productId", i."variantId", sum(i.quantity), min(o."paymentExpiresAt")
+  select i."productId", i."variantId", sum(i.quantity),
+         min(public.card_hold_ends(o.id, o."paymentExpiresAt"))
   from public.orders o
   join public.order_items i on i."orderId" = o.id
   where o."paymentMethod" = 'card' and o."paymentStatus" = 'unpaid'
-    and o.status = 'pending' and o."paymentExpiresAt" > now()
+    and o.status = 'pending' and public.card_hold_ends(o.id, o."paymentExpiresAt") > now()
     and o."userId" is distinct from auth.uid()
     and i."productId" is not null
   group by i."productId", i."variantId";
@@ -638,13 +672,33 @@ begin
   end if;
 
   select * into v_address from public.addresses
-    where id = p_address_id and "userId" = v_user;
+    where id = p_address_id and "userId" = v_user and verified;
   if not found then
+    if exists (select 1 from public.addresses where id = p_address_id and "userId" = v_user) then
+      raise exception 'This address could not be verified. Please add it again by searching for it, then choose it.';
+    end if;
     raise exception 'Please choose a delivery address.';
   end if;
 
+  -- One order at a time per customer, so the limits below cannot be
+  -- passed by sending several orders at the same moment.
+  perform pg_advisory_xact_lock(hashtext('orders:' || v_user::text));
+
   -- Free the items of card orders whose payment time has run out.
   perform public.expire_unpaid_orders();
+
+  -- Couriers can collect cash only in Pakistan.
+  if p_payment_method = 'cod' and coalesce(v_address.country_code, '') <> 'PK' then
+    raise exception 'Cash on Delivery is only available for addresses in Pakistan. Please pay by card.';
+  end if;
+
+  -- Cash on Delivery orders hold their items until they are delivered or
+  -- cancelled, so at most 3 can be open at a time per customer.
+  if p_payment_method = 'cod' and (
+       select count(*) from public.orders
+       where "userId" = v_user and "paymentMethod" = 'cod' and status = 'pending') >= 3 then
+    raise exception 'You already have 3 orders waiting for delivery. Please wait until one is delivered, or cancel one first (Profile > My Orders).';
+  end if;
 
   -- Unpaid card orders hold items for 30 minutes; at most 2 at a time per
   -- customer, so nobody can block the shop's stock with unpaid orders.
@@ -677,11 +731,11 @@ begin
     if coalesce(r.v_stock, r.stock) < r.quantity then
       -- None left because another shopper is paying for the last ones?
       if coalesce(r.v_stock, r.stock) = 0 then
-        select min(o."paymentExpiresAt") into v_available
+        select min(public.card_hold_ends(o.id, o."paymentExpiresAt")) into v_available
           from public.orders o
           join public.order_items i on i."orderId" = o.id
           where o."paymentMethod" = 'card' and o."paymentStatus" = 'unpaid'
-            and o.status = 'pending' and o."paymentExpiresAt" > now()
+            and o.status = 'pending' and public.card_hold_ends(o.id, o."paymentExpiresAt") > now()
             and o."userId" <> v_user
             and i."productId" = r.product_id
             and (r.variant_id is null or i."variantId" = r.variant_id);
@@ -713,7 +767,10 @@ begin
     left join public.product_variants v on v.id = c."variantId"
     where c."userId" = v_user;
 
-  v_shipping := case when v_subtotal >= 100 then 0 else 6 end;
+  -- Shipping: Pakistan $6 (free from $100), other countries $25.
+  v_shipping := case
+    when v_address.country_code = 'PK' then case when v_subtotal >= 100 then 0 else 6 end
+    else 25 end;
 
   insert into public.orders ("userId", "paymentMethod", "paymentExpiresAt",
                              subtotal, "shippingFee", "taxAmount", total, "shippingAddress")
@@ -869,7 +926,134 @@ begin
 end;
 $$;
 
+-- At most 5 saved addresses per customer.
+create or replace function public.limit_addresses()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('addresses:' || new."userId"::text));
+  if (select count(*) from public.addresses where "userId" = new."userId") >= 5 then
+    raise exception 'You can save up to 5 addresses. Please delete one first.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists addresses_limit on public.addresses;
+create trigger addresses_limit before insert on public.addresses
+  for each row execute function public.limit_addresses();
+
+-- Countries, states/provinces and cities (about 172,000 worldwide), so an
+-- address can only use a real city. Filled by supabase/data/address_data.sql
+-- (countries, states, Pakistani postal codes) and supabase/data/geo_cities.csv
+-- (cities). Data: countries-states-cities-database (ODbL), postal-code formats
+-- from Google's libaddressinput, Pakistani postal codes from GeoNames.
+create table if not exists public.geo_countries (
+  id             integer primary key,
+  name           text not null,
+  iso2           char(2) not null unique,
+  phone_code     text,
+  postal_regex   text,     -- null: the country has no postal codes
+  postal_example text
+);
+create table if not exists public.geo_states (
+  id            integer primary key,
+  country_id    integer not null references public.geo_countries (id) on delete cascade,
+  name          text not null,
+  code          text,
+  postal_prefix text       -- e.g. US California: '9[0-5]|96[01]'
+);
+create index if not exists geo_states_country_idx on public.geo_states (country_id, name);
+create table if not exists public.geo_cities (
+  id              integer primary key,
+  state_id        integer not null references public.geo_states (id) on delete cascade,
+  name            text not null,
+  search_name     text not null,   -- lower case without accents, for searching
+  postal_prefixes text             -- Pakistan: 2-digit postal ranges, e.g. Lahore '53|54|55'
+);
+create index if not exists geo_cities_search_idx
+  on public.geo_cities (state_id, search_name text_pattern_ops);
+create table if not exists public.geo_pk_postcodes (
+  code     text not null,
+  state_id integer not null references public.geo_states (id) on delete cascade,
+  locality text
+);
+create index if not exists geo_pk_postcodes_state_idx on public.geo_pk_postcodes (state_id);
+
+-- Everyone may read these lists; nobody can change them from the app.
+alter table public.geo_countries    enable row level security;
+alter table public.geo_states       enable row level security;
+alter table public.geo_cities       enable row level security;
+alter table public.geo_pk_postcodes enable row level security;
+drop policy if exists "Read countries" on public.geo_countries;
+create policy "Read countries" on public.geo_countries for select to anon, authenticated using (true);
+drop policy if exists "Read states" on public.geo_states;
+create policy "Read states" on public.geo_states for select to anon, authenticated using (true);
+drop policy if exists "Read cities" on public.geo_cities;
+create policy "Read cities" on public.geo_cities for select to anon, authenticated using (true);
+drop policy if exists "Read Pakistani postcodes" on public.geo_pk_postcodes;
+create policy "Read Pakistani postcodes" on public.geo_pk_postcodes for select to anon, authenticated using (true);
+revoke all on public.geo_countries, public.geo_states, public.geo_cities, public.geo_pk_postcodes
+  from anon, authenticated;
+grant select on public.geo_countries, public.geo_states, public.geo_cities, public.geo_pk_postcodes
+  to anon, authenticated;
+grant select, insert, update, delete on public.geo_countries, public.geo_states, public.geo_cities,
+  public.geo_pk_postcodes to service_role;
+
+-- Addresses point to a real city (and through it a real state and country).
+-- New addresses are saved only by the server function supabase/functions/addresses,
+-- which checks the street, postal code, name and mobile number first.
+alter table public.addresses drop constraint if exists addresses_format_check;
+alter table public.addresses
+  add column if not exists country_code char(2),
+  add column if not exists state_id     integer references public.geo_states (id) on delete set null,
+  add column if not exists city_id      integer references public.geo_cities (id) on delete set null,
+  add column if not exists verified     boolean not null default false;
+revoke insert, update on public.addresses from authenticated;
+grant update ("isSelected") on public.addresses to authenticated;
+grant select, insert, update, delete on public.addresses to service_role;
+
+-- Simple per-user rate limits for the server functions (e.g. address
+-- searches), so nobody can use up the map service's free allowance.
+create table if not exists public.rate_limits (
+  "userId"        uuid not null references auth.users (id) on delete cascade,
+  bucket          text not null,
+  "windowStart"   timestamptz not null default now(),
+  hits            integer not null default 0,
+  primary key ("userId", bucket)
+);
+alter table public.rate_limits enable row level security;
+revoke all on public.rate_limits from anon, authenticated;
+grant select, insert, update on public.rate_limits to service_role;
+
+-- Count one more request; returns true when the limit is exceeded.
+create or replace function public.hit_rate_limit(p_user uuid, p_bucket text, p_max integer, p_seconds integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hits integer;
+begin
+  insert into public.rate_limits ("userId", bucket, "windowStart", hits)
+  values (p_user, p_bucket, now(), 1)
+  on conflict ("userId", bucket) do update
+    set hits = case when public.rate_limits."windowStart" < now() - make_interval(secs => p_seconds)
+                    then 1 else public.rate_limits.hits + 1 end,
+        "windowStart" = case when public.rate_limits."windowStart" < now() - make_interval(secs => p_seconds)
+                    then now() else public.rate_limits."windowStart" end
+  returning hits into v_hits;
+  return v_hits > p_max;
+end;
+$$;
+revoke all on function public.hit_rate_limit(uuid, text, integer, integer) from public, anon, authenticated;
+grant execute on function public.hit_rate_limit(uuid, text, integer, integer) to service_role;
+
 -- Who may run what.
+revoke all on function public.limit_addresses() from public, anon, authenticated;
 revoke all on function public.restock_order(uuid) from public, anon, authenticated;
 revoke all on function public.expire_unpaid_orders() from public, anon, authenticated;
 revoke all on function public.get_reservations() from public, anon;

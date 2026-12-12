@@ -8,6 +8,8 @@ import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
 import 'package:e_commerce/features/shop/controllers/reservation_controller.dart';
 import 'package:e_commerce/features/shop/controllers/order_controller.dart';
 import 'package:e_commerce/features/shop/controllers/wishlist_controller.dart';
+import 'package:cloudflare_turnstile/cloudflare_turnstile.dart';
+import 'package:e_commerce/utils/constants/supabase_config.dart';
 import 'package:e_commerce/utils/popups/loaders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -59,9 +61,30 @@ class AuthenticationRepository extends GetxController {
       'Please verify your email first. Enter the code we sent you.';
 
   /// Turns any error into a short message that can be shown to the user.
+  /// Cloudflare Turnstile: an invisible check that a real person (not a bot)
+  /// is signing up or logging in. Supabase verifies the token when CAPTCHA
+  /// protection is switched on. Each token can be used only once.
+  static Future<String?> captchaToken() async {
+    if (SupabaseConfig.turnstileSiteKey.isEmpty) return null;
+    final turnstile = CloudflareTurnstile.invisible(siteKey: SupabaseConfig.turnstileSiteKey);
+    try {
+      final token = await turnstile.getToken().timeout(const Duration(seconds: 30));
+      if (token == null || token.isEmpty) throw Exception('no token');
+      return token;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Turnstile error: $e');
+      throw Exception('The security check could not be completed. '
+          'Please check your connection and try again.');
+    } finally {
+      await turnstile.dispose();
+    }
+  }
+
   static String errorMessage(Object e) {
     if (e is AuthException) {
       switch (e.code) {
+        case 'captcha_failed':
+          return 'The security check failed. Please try again.';
         case 'invalid_credentials':
           return 'Wrong email or password.';
         case 'email_not_confirmed':
@@ -108,6 +131,7 @@ class AuthenticationRepository extends GetxController {
         email: email,
         password: password,
         data: profileData,
+        captchaToken: await captchaToken(),
       );
 
       final user = userCredential.user;
@@ -149,7 +173,8 @@ class AuthenticationRepository extends GetxController {
   /// Sends the sign-up verification code again.
   Future<void> resendVerificationEmail(String email) async {
     try {
-      await supaBase.auth.resend(email: email, type: OtpType.signup);
+      await supaBase.auth.resend(
+          email: email, type: OtpType.signup, captchaToken: await captchaToken());
     } catch (e) {
       throw Exception(errorMessage(e));
     }
@@ -165,6 +190,7 @@ class AuthenticationRepository extends GetxController {
       await supaBase.auth.signInWithPassword(
         email: email,
         password: password,
+        captchaToken: await captchaToken(),
       );
     } catch (e) {
       throw Exception(errorMessage(e));
@@ -175,7 +201,7 @@ class AuthenticationRepository extends GetxController {
   /// Emails a password reset code.
   Future<void> sendPasswordResetEmail(String email) async {
     try {
-      await supaBase.auth.resetPasswordForEmail(email);
+      await supaBase.auth.resetPasswordForEmail(email, captchaToken: await captchaToken());
     } catch (e) {
       throw Exception(errorMessage(e));
     }
@@ -254,20 +280,38 @@ class AuthenticationRepository extends GetxController {
 
   Future<void> googleSignInWithSupabase() async {
     try {
-      // Trigger the authentication flow
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (SupabaseConfig.googleWebClientId.isEmpty) {
+        throw Exception('Google sign-in is not configured');
+      }
 
-      if (googleUser == null) return; // canceled by the user
+      if (kIsWeb) {
+        // Web: go to Google's page; Google sends the user back to this site
+        // and Supabase finishes the sign-in when the app loads again.
+        await supaBase.auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: Uri.base.origin,
+        );
+        return;
+      }
 
-      // Obtain the authentication details
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      // Android: Google's own account picker. serverClientId makes Google
+      // issue a token for our web client, which Supabase checks.
+      final googleSignIn = GoogleSignIn(
+        serverClientId: SupabaseConfig.googleWebClientId,
+        scopes: const ['email', 'profile'],
+      );
+      await googleSignIn.signOut(); // always let the user choose an account
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      if (googleUser == null) return; // cancelled by the user
 
-      // Sign in with Supabase using Google credentials
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null) throw Exception('Google did not return an ID token');
+
       await supaBase.auth.signInWithIdToken(
         provider: OAuthProvider.google,
-        idToken: googleAuth.idToken!,
-        accessToken: googleAuth.accessToken!,
+        idToken: idToken,
+        accessToken: googleAuth.accessToken,
       );
 
       screenRedirect();

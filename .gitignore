@@ -44,3 +44,6 @@ app.*.map.json
 
 # Supabase CLI working files (created when deploying functions)
 supabase/.temp/
+
+# APK copies shared for testing
+/*.apk

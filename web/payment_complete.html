@@ -3,19 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Payment</title>
+  <meta name="robots" content="noindex">
+  <title>T-Store | Payment</title>
   <style>
     body { font-family: system-ui, sans-serif; display: flex; min-height: 100vh; margin: 0;
            align-items: center; justify-content: center; background: #f4f5f7; color: #232323; }
-    main { max-width: 420px; padding: 32px; text-align: center; background: #fff; border-radius: 20px; }
+    main { max-width: 420px; margin: 16px; padding: 32px; text-align: center; background: #fff; border-radius: 20px; }
     h1 { font-size: 22px; margin: 0 0 12px; }
     p { line-height: 1.5; margin: 0; }
+    a.button { display: none; margin-top: 24px; padding: 14px 24px; border-radius: 12px;
+               background: #4b68ff; color: #fff; text-decoration: none; font-weight: 600; }
   </style>
 </head>
 <body>
   <main>
-    <h1>You can close this tab</h1>
-    <p>Go back to the shop's tab: it shows whether your payment went through.</p>
+    <h1 id="title">You can close this tab</h1>
+    <p id="text">Go back to the shop's tab: it shows whether your payment went through.</p>
+    <a class="button" id="back" href="tstore://payment-complete">Return to T-Store</a>
   </main>
+  <script>
+    // Opened from the T-Store phone app (?app=1): offer a way back into the app.
+    if (new URLSearchParams(location.search).get('app') === '1') {
+      document.getElementById('title').textContent = 'Payment finished';
+      document.getElementById('text').textContent =
+        'Return to the T-Store app: it shows whether your payment went through.';
+      document.getElementById('back').style.display = 'inline-block';
+    }
+  </script>
 </body>
 </html>
