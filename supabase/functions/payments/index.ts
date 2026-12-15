@@ -8,6 +8,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { checkoutUrl, createCheckoutToken, createTracker, CURRENCY, describeError } from "../_shared/safepay.ts";
 import { settleTracker } from "../_shared/payments.ts";
+import { allowedReturnUrl, relayedReturnUrl } from "../_shared/return_url.ts";
 
 const MAX_ATTEMPTS_PER_ORDER = 10;
 /** Ask Safepay about the same payment at most once per this time. */
@@ -55,22 +56,6 @@ function summary(order: Order) {
     status: order.status,
     expiresAt: order.paymentExpiresAt,
   };
-}
-
-/** Only send customers back to the app's own addresses (set in APP_RETURN_ORIGINS). */
-function allowedReturnUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 500) return undefined;
-  try {
-    const url = new URL(value);
-    const allowed = (Deno.env.get("APP_RETURN_ORIGINS") ?? "")
-      .split(",").map((s) => s.trim()).filter(Boolean);
-    if ((url.protocol === "https:" || url.protocol === "http:") && allowed.includes(url.origin)) {
-      return url.toString();
-    }
-  } catch {
-    // not a valid address
-  }
-  return undefined;
 }
 
 Deno.serve(async (req) => {
@@ -199,9 +184,12 @@ Deno.serve(async (req) => {
     }
 
     const tbt = await createCheckoutToken();
+    // Where Safepay sends the customer afterwards (only the app's own pages),
+    // through the payment-return function, which also accepts Safepay's form POST.
+    const returnUrl = allowedReturnUrl(body?.returnUrl);
     return reply(200, {
       ...summary(order),
-      checkoutUrl: checkoutUrl(tracker, tbt, allowedReturnUrl(body?.returnUrl)),
+      checkoutUrl: checkoutUrl(tracker, tbt, returnUrl ? relayedReturnUrl(supabaseUrl, returnUrl) : undefined),
     });
   } catch (e) {
     console.error("Payment request failed:", describeError(e));

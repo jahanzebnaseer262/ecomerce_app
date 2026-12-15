@@ -2,6 +2,13 @@
 /// This class contains all the App Text in String formats.
 class TTexts {
 
+  // -- App info (keep appVersion the same as "version" in pubspec.yaml)
+  static const String appVersion = "1.0.0";
+
+  /// Shop contact address shown in Help & Support
+  /// (also in web/privacy.html and web/terms.html).
+  static const String supportEmail = "tstoresupport@gmail.com";
+
   // -- GLOBAL Texts
   static const String and = "and";
   static const String skip = "Skip";

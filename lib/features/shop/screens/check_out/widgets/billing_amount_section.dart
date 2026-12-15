@@ -1,3 +1,4 @@
+import 'package:e_commerce/features/shop/controllers/coupon_controller.dart';
 import 'package:e_commerce/features/shop/controllers/cart_controller.dart';
 import 'package:e_commerce/features/shop/controllers/product_controller.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,19 @@ class TBillingAmountSection extends StatelessWidget {
               Text(money(cart.subtotal), style: Theme.of(context).textTheme.bodyMedium,)
             ],
           ),
+          //Coupon discount
+          if (cart.discount > 0) ...[
+            const SizedBox(height: TSizes.spaceBtwItems/2,),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Discount (${CouponController.instance.applied.value?.code ?? ''})',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                Text('-${money(cart.discount)}',
+                    style: Theme.of(context).textTheme.labelLarge!.apply(color: Colors.green)),
+              ],
+            ),
+          ],
           const SizedBox(height: TSizes.spaceBtwItems/2,),
           //Shipping fee
           Row(

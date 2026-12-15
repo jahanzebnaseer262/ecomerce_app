@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.example.e_commerce">  <!-- Ensure this matches everywhere -->
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The app id (com.jahanzeb.tstore) is set as namespace/applicationId in
+         android/app/build.gradle; a package attribute here is not allowed. -->
 
     <!-- Required permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -9,12 +10,19 @@
     <application
         android:label="T-Store"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true"> <!-- Needed for some API calls -->
+        android:usesCleartextTraffic="false"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:replace="android:allowBackup">
+        <!-- Security: only encrypted (https) connections, and the app's data
+             (including the login session) is never copied into phone backups
+             or device-to-device transfers. -->
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -24,6 +32,14 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
+
+            <!-- Return from Safepay (tstore://payment-complete) must only bring
+                 the app back to the front. singleTask (above) reuses the running
+                 app and closes the payment window on top of it; without the line
+                 below, Flutter would also open the start (onboarding) screen. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
 
             <!-- 🚀 Added launcher intent filter -->
             <intent-filter>
@@ -40,16 +56,6 @@
                 <data
                     android:scheme="tstore"
                     android:host="payment-complete" />
-            </intent-filter>
-
-            <!-- 🔗 Supabase Deep Linking (Keep this as needed) -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="io.supabase.flutterquickstart"
-                    android:host="login-callback" />
             </intent-filter>
 
         </activity>

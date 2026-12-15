@@ -1,3 +1,5 @@
+import 'package:e_commerce/features/shop/controllers/coupon_controller.dart';
+import 'package:e_commerce/features/personalization/controllers/notification_controller.dart';
 import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
 import 'package:e_commerce/features/authentication/screens/login/login.dart';
 import 'package:e_commerce/features/authentication/screens/onBoarding/onboarding_screen.dart';
@@ -104,6 +106,10 @@ class AuthenticationRepository extends GetxController {
           return 'The new password must be different from the old one.';
         case 'signup_disabled':
           return 'New sign-ups are currently disabled.';
+      }
+      // The database refused the sign-up details (handle_new_user rules)
+      if (e.message.contains('Database error saving new user')) {
+        return 'Some details are not valid. Please check your name, username and phone number.';
       }
       if (e is AuthRetryableFetchException) {
         return 'Could not reach the server. Check your internet connection.';
@@ -272,6 +278,8 @@ class AuthenticationRepository extends GetxController {
     if (Get.isRegistered<AddressController>()) Get.delete<AddressController>(force: true);
     if (Get.isRegistered<OrderController>()) Get.delete<OrderController>(force: true);
     if (Get.isRegistered<ReservationController>()) Get.delete<ReservationController>(force: true);
+    if (Get.isRegistered<CouponController>()) Get.delete<CouponController>(force: true);
+    if (Get.isRegistered<NotificationController>()) Get.delete<NotificationController>(force: true);
   }
 
   /* federated identity and social sign in*/

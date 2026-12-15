@@ -12,49 +12,96 @@ class TValidator{
     return null;
   }
 
-  static String? validateEmail(String? value){
-if(value==null || value.isEmpty){
-//check error using text widget
-  return 'Email is required';
-}
+  // ---------------------------------------------------------------- accounts
+  // The same rules are enforced by the database (handle_new_user and
+  // users_format_check in supabase/setup.sql).
 
-//Regular expression for email vallidation
+  static final RegExp _email = RegExp(r'^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$');
 
-  final emailRegExp=RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
-
-if(!emailRegExp.hasMatch(value)){
-  return 'Invalid email address';
-
-}
-return null;
-  }
-
-  static String? validatePassword(String? value){
-    if(value==null || value.isEmpty){
-//check error using text widget
-      return 'Password is required';
+  static String? validateEmail(String? value) {
+    final text = (value ?? '').trim().toLowerCase();
+    if (text.isEmpty) return 'Email is required';
+    if (text.length > 254 || !_email.hasMatch(text) || text.contains('..')) {
+      return 'Invalid email address';
     }
-    // check for minimum password length
-    if(value.length<6){
-      return 'Password must be at least 6 characters';
-    }
-    // check for uppercase letters
-
-    if(!value.contains(RegExp(r'[A-Z]'))){
-      return 'Password must contain at least one uppercase letter';
-
-    }
-    if(!value.contains(RegExp(r'[0-9]'))){
-      return 'Password must contain at least one number';
-
-    }
-
-    if (!value.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
-      return 'Password must contain at least one special character';
-    }
-
     return null;
   }
+
+  /// New password: 8-64 visible characters with upper and lower case
+  /// letters, a number and a special character.
+  static String? validatePassword(String? value) {
+    final text = value ?? '';
+    if (text.isEmpty) return 'Password is required';
+    if (text.length < 8) return 'Password must be at least 8 characters';
+    if (text.length > 64) return 'Password must be at most 64 characters';
+    if (!RegExp(r'^[\x21-\x7E]+$').hasMatch(text)) {
+      return 'Use letters, numbers and symbols only (no spaces)';
+    }
+    if (!text.contains(RegExp(r'[A-Z]'))) return 'Password must contain an uppercase letter';
+    if (!text.contains(RegExp(r'[a-z]'))) return 'Password must contain a lowercase letter';
+    if (!text.contains(RegExp(r'[0-9]'))) return 'Password must contain a number';
+    if (!text.contains(RegExp(r'[^A-Za-z0-9]'))) return 'Password must contain a special character';
+    return null;
+  }
+
+  /// Password on the login screen (older accounts may have simpler ones).
+  static String? validateLoginPassword(String? value) {
+    final text = value ?? '';
+    if (text.isEmpty) return 'Password is required';
+    if (text.length > 64 || !RegExp(r'^[\x21-\x7E]+$').hasMatch(text)) {
+      return 'Invalid password';
+    }
+    return null;
+  }
+
+  /// First or last name: letters only, 2-30 characters.
+  static String? validateNamePart(String fieldName, String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return '$fieldName is required';
+    if (text.length < 2) return '$fieldName is too short';
+    if (text.length > 30) return '$fieldName is too long';
+    if (!RegExp(r"^\p{L}+([ '\-]\p{L}+)*\.?$", unicode: true).hasMatch(text)) {
+      return 'Use letters only';
+    }
+    if (looksLikeGibberish(text, maxConsonants: 5)) return 'Please enter your real ${fieldName.toLowerCase()}';
+    return null;
+  }
+
+  /// Username: 3-30 lower case letters, digits, . or _, starting with a letter.
+  static String? validateUsername(String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return 'Username is required';
+    if (!RegExp(r'^[a-z][a-z0-9._]{2,29}$').hasMatch(text) || text.contains('..')) {
+      return '3-30 characters: a-z, 0-9, . or _, starting with a letter';
+    }
+    return null;
+  }
+
+  /// Sign-up phone: a real mobile number. Pakistani numbers can be written
+  /// as 03XX XXXXXXX; other countries need their country code (+44 ...).
+  static String? validatePhoneNumber(String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return 'Phone number is required';
+    try {
+      final phone = PhoneNumber.parse(text, callerCountry: IsoCode.PK);
+      if (!phone.isValid(type: PhoneNumberType.mobile)) return 'Enter a valid mobile number';
+      return null;
+    } catch (_) {
+      return 'Enter a valid mobile number';
+    }
+  }
+
+  /// Sign-up phone in international form (+923001234567).
+  static String normalizeAccountPhone(String value) {
+    try {
+      return PhoneNumber.parse(value.trim(), callerCountry: IsoCode.PK).international;
+    } catch (_) {
+      return value.trim();
+    }
+  }
+
+  /// Coupon code: 3-20 letters and digits.
+  static bool isCouponFormat(String value) => RegExp(r'^[A-Z0-9]{3,20}$').hasMatch(value.trim().toUpperCase());
 
   /// The verification / reset code sent by email (6 digits by default).
   static String? validateCode(String? value){
@@ -64,23 +111,6 @@ return null;
     if(!RegExp(r'^\d{6,10}$').hasMatch(value.trim())){
       return 'Enter the code from the email (numbers only)';
     }
-    return null;
-  }
-
-  static String? validatePhoneNumber(String? value){
-    if(value==null || value.isEmpty){
-//check error using text widget
-      return 'Phone is required';
-    }
-
-    //assuming a 10 digit us phone number format
-    final phoneRegExp= RegExp(r'^\d{10}$');
-
-
-    if (!phoneRegExp.hasMatch(value)) {
-      return 'Invalid phone number';
-    }
-
     return null;
   }
 

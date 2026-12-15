@@ -99,6 +99,8 @@ class OrderDetailScreen extends StatelessWidget {
             box(Column(
               children: [
                 amountRow('SubTotal', money(order.subtotal)),
+                if (order.discount > 0)
+                  amountRow('Coupon ${order.couponCode ?? ''}', '-${money(order.discount)}'),
                 amountRow('Shipping fee', order.shippingFee == 0 ? 'Free' : money(order.shippingFee)),
                 amountRow('Tax fee', money(order.taxAmount)),
                 amountRow('Order Total', money(order.total), bold: true),

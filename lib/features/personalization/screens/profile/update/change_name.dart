@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/common/widgets/appbar.dart';
 import 'package:e_commerce/features/personalization/controllers/update_name_controller.dart';
 import 'package:e_commerce/utils/constants/size.dart';
@@ -33,7 +34,9 @@ class ChangeName extends StatelessWidget {
 
               TextFormField(
                 controller: controller.firstName,
-                validator: (value)=>TValidator.validateEmptyText('First Name', value),
+                inputFormatters: TInputFormatters.namePart,
+                textCapitalization: TextCapitalization.words,
+                validator: (value)=>TValidator.validateNamePart('First name', value),
                 decoration: InputDecoration(
                   labelText: TTexts.firstName,
                   prefixIcon: Icon(Iconsax.user)
@@ -43,7 +46,9 @@ class ChangeName extends StatelessWidget {
               SizedBox(height: TSizes.spaceBtwInputFields,),
               TextFormField(
                 controller: controller.lastName,
-                validator: (value)=>TValidator.validateEmptyText('Last Name', value),
+                inputFormatters: TInputFormatters.namePart,
+                textCapitalization: TextCapitalization.words,
+                validator: (value)=>TValidator.validateNamePart('Last name', value),
                 decoration: InputDecoration(
                     labelText: TTexts.lastName,
                     prefixIcon: Icon(Iconsax.user)

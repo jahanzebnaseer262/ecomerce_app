@@ -30,11 +30,13 @@ class AddNewAddress extends StatelessWidget {
             padding: const EdgeInsets.all(TSizes.defaultSpace),
         child: Form(
             key: controller.formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            // Each field checks itself once it is changed (see below); the
+            // whole form is checked when Save is pressed. A form-wide setting
+            // would also count the automatic "Pakistan" as typing and show
+            // every error as soon as the form opens.
             child: Obx(() {
               final country = controller.selectedCountry.value;
               final state = controller.selectedState.value;
-              final city = controller.selectedCity.value;
               final listsLoading = controller.isLoadingLists.value;
               return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,7 +52,7 @@ class AddNewAddress extends StatelessWidget {
                   options: (query) => _filter(controller.countries, query),
                   onSelected: controller.chooseCountry,
                   onTyped: controller.onCountryTyped,
-                  validator: (_) => country == null ? 'Choose your country from the list' : null,
+                  validator: (_) => controller.selectedCountry.value == null ? 'Choose your country from the list' : null,
                 ),
                 const SizedBox(height: TSizes.spaceBtwInputFields,),
 
@@ -64,7 +66,7 @@ class AddNewAddress extends StatelessWidget {
                   options: (query) => _filter(controller.states, query),
                   onSelected: controller.chooseState,
                   onTyped: controller.onStateTyped,
-                  validator: (_) => state == null ? 'Choose your state or province from the list' : null,
+                  validator: (_) => controller.selectedState.value == null ? 'Choose your state or province from the list' : null,
                 ),
                 const SizedBox(height: TSizes.spaceBtwInputFields,),
 
@@ -79,13 +81,14 @@ class AddNewAddress extends StatelessWidget {
                   searchDelay: const Duration(milliseconds: 250),
                   onSelected: controller.chooseCity,
                   onTyped: controller.onCityTyped,
-                  validator: (_) => city == null ? 'Choose your city from the list' : null,
+                  validator: (_) => controller.selectedCity.value == null ? 'Choose your city from the list' : null,
                 ),
                 const SizedBox(height: TSizes.spaceBtwInputFields,),
 
                 //Street (typed)
                 TextFormField(
                   controller: controller.street,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r"[\p{L}\p{N} ,.#/\-'()]", unicode: true)),
@@ -104,13 +107,17 @@ class AddNewAddress extends StatelessWidget {
                   const SizedBox(height: TSizes.spaceBtwInputFields,),
                   TextFormField(
                     controller: controller.postalCode,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     textCapitalization: TextCapitalization.characters,
                     keyboardType: TValidator.isPakistanCode(country?.iso2) ? TextInputType.number : TextInputType.text,
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 \-]')),
                       LengthLimitingTextInputFormatter(12),
                     ],
-                    validator: (v) => TValidator.validatePostalCode(v, country: country, state: state, city: city),
+                    validator: (v) => TValidator.validatePostalCode(v,
+                        country: controller.selectedCountry.value,
+                        state: controller.selectedState.value,
+                        city: controller.selectedCity.value),
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Iconsax.code),
                       labelText: 'Postal Code',
@@ -123,6 +130,7 @@ class AddNewAddress extends StatelessWidget {
                 //Who receives the order
                 TextFormField(
                   controller: controller.name,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r"[\p{L} .'\-]", unicode: true)),
@@ -138,12 +146,13 @@ class AddNewAddress extends StatelessWidget {
                 const SizedBox(height: TSizes.spaceBtwInputFields,),
                 TextFormField(
                   controller: controller.phoneNumber,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   keyboardType: TextInputType.phone,
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-\s()]')),
                     LengthLimitingTextInputFormatter(20),
                   ],
-                  validator: (v) => TValidator.validateAddressPhone(v, countryCode: country?.iso2),
+                  validator: (v) => TValidator.validateAddressPhone(v, countryCode: controller.countryCode),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Iconsax.mobile),
                     labelText: 'Mobile Number',
@@ -253,6 +262,7 @@ class _ListFieldState<T extends Object> extends State<_ListField<T>> {
           controller: textController,
           focusNode: focusNode,
           enabled: widget.enabled,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           textCapitalization: TextCapitalization.words,
           validator: widget.validator,
           onChanged: widget.onTyped,

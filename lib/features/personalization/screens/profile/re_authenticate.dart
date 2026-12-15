@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/features/personalization/controllers/user_controller.dart';
 import 'package:e_commerce/utils/constants/text_strings.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,8 @@ class ReAuthenticateLoginForm extends StatelessWidget {
               children: [
                 TextFormField(
                   controller: controller.verifyEmail,
+                  keyboardType: TextInputType.emailAddress,
+                  inputFormatters: TInputFormatters.email,
                   validator: (value)=>TValidator.validateEmail(value),
                   decoration: InputDecoration(
                       prefixIcon: Icon(Iconsax.direct_right),
@@ -34,7 +37,8 @@ class ReAuthenticateLoginForm extends StatelessWidget {
                 Obx(
                   ()=> TextFormField(
                     controller: controller.password,
-                    validator: (value)=>TValidator.validateEmptyText(TTexts.password, value),
+                    inputFormatters: TInputFormatters.password,
+                    validator: (value)=>TValidator.validateLoginPassword(value),
                     obscureText: controller.hidePassword.value,
                     decoration: InputDecoration(
                         prefixIcon: Icon(Iconsax.password_check),

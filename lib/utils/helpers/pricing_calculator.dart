@@ -14,15 +14,18 @@ class TPricingCalculator {
   /// No tax in the demo shop.
   static const double taxRate = 0;
 
-  static double shippingCost(double subtotal, {bool domestic = true}) {
-    if (subtotal <= 0) return 0;
+  /// [amount] is the products total after any coupon discount.
+  static double shippingCost(double amount, {bool domestic = true, bool freeShipping = false}) {
+    if (amount <= 0 || freeShipping) return 0;
     if (!domestic) return internationalShippingFee;
-    return subtotal >= freeShippingFrom ? 0 : shippingFee;
+    return amount >= freeShippingFrom ? 0 : shippingFee;
   }
 
   static double tax(double subtotal) =>
       double.parse((subtotal * taxRate).toStringAsFixed(2));
 
-  static double total(double subtotal, {bool domestic = true}) =>
-      subtotal + shippingCost(subtotal, domestic: domestic) + tax(subtotal);
+  static double total(double subtotal, {bool domestic = true, double discount = 0, bool freeShipping = false}) =>
+      subtotal - discount +
+      shippingCost(subtotal - discount, domestic: domestic, freeShipping: freeShipping) +
+      tax(subtotal);
 }

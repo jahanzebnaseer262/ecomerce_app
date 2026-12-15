@@ -12,3 +12,12 @@ verify_jwt = false
 # Checked address saving (real cities, postal codes and mobile numbers).
 [functions.addresses]
 verify_jwt = true
+
+# Order-update emails; called by the database with a shared secret.
+[functions.notify]
+verify_jwt = false
+
+# Safepay's return after paying (form POST or link); forwards to the shop's
+# own payment_complete page. Public: no login, allow-listed addresses only.
+[functions.payment-return]
+verify_jwt = false
