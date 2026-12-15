@@ -1,3 +1,4 @@
+import 'package:e_commerce/features/shop/controllers/coupon_controller.dart';
 import 'package:e_commerce/data/repositries/cart/cart_repository.dart';
 import 'package:e_commerce/features/shop/models/cart_item_model.dart';
 import 'package:e_commerce/features/shop/models/product_model.dart';
@@ -32,9 +33,20 @@ class CartController extends GetxController {
   /// Number of items (for the badge on the cart icon).
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
   double get subtotal => items.fold(0.0, (sum, i) => sum + i.lineTotal);
-  double get shippingFee => TPricingCalculator.shippingCost(subtotal, domestic: isDomesticDelivery);
+  /// Coupon discount at checkout (calculated by the server).
+  double get discount {
+    if (!Get.isRegistered<CouponController>()) return 0;
+    final d = CouponController.instance.discount;
+    return d > subtotal ? subtotal : d;
+  }
+
+  bool get _freeShipping => Get.isRegistered<CouponController>() && CouponController.instance.freeShipping;
+
+  double get shippingFee => TPricingCalculator.shippingCost(subtotal - discount,
+      domestic: isDomesticDelivery, freeShipping: _freeShipping);
   double get taxAmount => TPricingCalculator.tax(subtotal);
-  double get total => TPricingCalculator.total(subtotal, domestic: isDomesticDelivery);
+  double get total => TPricingCalculator.total(subtotal,
+      domestic: isDomesticDelivery, discount: discount, freeShipping: _freeShipping);
 
   /// Delivery to Pakistan (domestic shipping, Cash on Delivery possible),
   /// decided by the selected address.

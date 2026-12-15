@@ -52,34 +52,99 @@ grant update ("firstName", "lastName", username, "phoneNumber", "profilePicture"
 
 -- Create the profile row automatically when a new account signs up,
 -- using the details the app sends with the sign-up request.
+-- A first or last name: letters of any language, with space, ' or - between
+-- parts (Ali, Mary-Jane, O'Brien), 2-30 characters, no keyboard-mash.
+create or replace function public.is_valid_name_part(p text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p is not null
+     and char_length(p) between 2 and 30
+     and p ~ '^[[:alpha:]]+([ ''-][[:alpha:]]+)*\.?$'
+     and p !~* '[bcdfghjklmnpqrstvwxz]{5,}'
+     and p !~ '(.)\1{3,}';
+$$;
+
+-- A username made safe: lower case letters, digits, . and _ only.
+-- Turns any text into a safe name part: unsafe characters are removed,
+-- stray symbols trimmed from the ends; if what is left is still not a
+-- valid name it becomes '' (so a sign-up or update never fails on it).
+create or replace function public.clean_name_part(p text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when c ~ '^[[:alpha:]]+([ ''.-]+[[:alpha:]]+)*\.?$' then c else '' end
+  from (select regexp_replace(
+                 left(regexp_replace(
+                        regexp_replace(coalesce(p, ''), '[^[:alpha:] ''.-]', '', 'g'),
+                        '^[^[:alpha:]]+', ''), 30),
+                 '[ ''-]+$', '') as c) x;
+$$;
+
+create or replace function public.clean_username(p text, p_id uuid)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when c ~ '^[a-z][a-z0-9._]{2,29}$' then c
+    else 'user' || left(replace(p_id::text, '-', ''), 8) end
+  from (select left(regexp_replace(regexp_replace(lower(coalesce(p, '')), '[^a-z0-9._]', '', 'g'),
+                                   '\.{2,}', '.', 'g'), 30) as c) x;
+$$;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  meta     jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  is_email boolean := coalesce(new.raw_app_meta_data ->> 'provider', 'email') = 'email';
+  v_first  text;
+  v_last   text;
+  v_user   text;
+  v_phone  text;
+  v_photo  text;
 begin
-  -- Email sign-ups send firstName, lastName, username and phoneNumber.
-  -- Google sign-ups send full_name / given_name / family_name and a photo.
+  if is_email then
+    -- Email sign-ups: the app sends these fields; anything that does not
+    -- match the rules stops the sign-up (also when the app is bypassed).
+    v_first := trim(coalesce(meta ->> 'firstName', ''));
+    v_last  := trim(coalesce(meta ->> 'lastName', ''));
+    v_user  := trim(coalesce(meta ->> 'username', ''));
+    v_phone := trim(coalesce(meta ->> 'phoneNumber', ''));
+    if not public.is_valid_name_part(v_first) or not public.is_valid_name_part(v_last) then
+      raise exception 'Invalid name' using errcode = '22023';
+    end if;
+    if v_user !~ '^[a-z][a-z0-9._]{2,29}$' or v_user ~ '\.\.' then
+      raise exception 'Invalid username' using errcode = '22023';
+    end if;
+    if v_phone !~ '^\+[0-9]{10,15}$' then
+      raise exception 'Invalid phone number' using errcode = '22023';
+    end if;
+    v_photo := '';
+  else
+    -- Google sign-ups: take the profile from Google, keeping only allowed characters.
+    v_first := public.clean_name_part(coalesce(meta ->> 'given_name',
+                 split_part(coalesce(meta ->> 'full_name', ''), ' ', 1), ''));
+    v_last  := public.clean_name_part(coalesce(meta ->> 'family_name',
+                 nullif(trim(substr(coalesce(meta ->> 'full_name', ''),
+                   length(split_part(coalesce(meta ->> 'full_name', ''), ' ', 1)) + 1)), ''), ''));
+    v_user  := public.clean_username(split_part(coalesce(new.email, ''), '@', 1), new.id);
+    v_phone := '';
+    v_photo := case when coalesce(meta ->> 'avatar_url', '') ~ '^https://[a-z0-9.-]+\.googleusercontent\.com/'
+                    then left(meta ->> 'avatar_url', 500) else '' end;
+  end if;
+
   insert into public.users (id, email, "firstName", "lastName", username, "phoneNumber", "profilePicture")
-  values (
-    new.id,
-    coalesce(new.email, ''),
-    left(coalesce(new.raw_user_meta_data ->> 'firstName',
-                  new.raw_user_meta_data ->> 'given_name',
-                  split_part(coalesce(new.raw_user_meta_data ->> 'full_name', ''), ' ', 1), ''), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'lastName',
-                  new.raw_user_meta_data ->> 'family_name',
-                  nullif(trim(substr(coalesce(new.raw_user_meta_data ->> 'full_name', ''),
-                         length(split_part(coalesce(new.raw_user_meta_data ->> 'full_name', ''), ' ', 1)) + 1)), ''),
-                  ''), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'username',
-                  split_part(coalesce(new.email, ''), '@', 1)), 100),
-    left(coalesce(new.raw_user_meta_data ->> 'phoneNumber', ''), 30),
-    -- only a Google photo address (https), nothing else
-    case when coalesce(new.raw_user_meta_data ->> 'avatar_url', '') ~ '^https://[a-z0-9.-]+\.googleusercontent\.com/'
-         then left(new.raw_user_meta_data ->> 'avatar_url', 500) else '' end
-  )
+  values (new.id, coalesce(new.email, ''), v_first, v_last, v_user, v_phone, v_photo)
   on conflict (id) do nothing;
   return new;
 end;
@@ -87,6 +152,9 @@ $$;
 
 -- Only the database itself should run this function.
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.is_valid_name_part(text) from public, anon, authenticated;
+revoke execute on function public.clean_name_part(text) from public, anon, authenticated;
+revoke execute on function public.clean_username(text, uuid) from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -647,7 +715,9 @@ $$;
 -- stock is checked and reduced, and the cart is emptied, all in one step.
 -- Returns the new order's id.
 drop function if exists public.place_order(uuid);
-create or replace function public.place_order(p_address_id uuid, p_payment_method text default 'cod')
+drop function if exists public.place_order(uuid, text);
+create or replace function public.place_order(p_address_id uuid, p_payment_method text default 'cod',
+                                              p_coupon_code text default null)
 returns uuid
 language plpgsql
 security definer
@@ -662,6 +732,11 @@ declare
   v_tax       numeric(10,2) := 0;
   v_count     integer := 0;
   v_available timestamptz;
+  v_discount  numeric(10,2) := 0;
+  v_free_ship boolean := false;
+  v_coupon    record;
+  v_coupon_id uuid;
+  v_coupon_code text;
   r           record;
 begin
   if v_user is null then
@@ -767,22 +842,50 @@ begin
     left join public.product_variants v on v.id = c."variantId"
     where c."userId" = v_user;
 
-  -- Shipping: Pakistan $6 (free from $100), other countries $25.
+  -- Coupon: only a code this customer checked with check_coupon() in the
+  -- last 30 minutes (so codes cannot be guessed here), checked again now.
+  if nullif(trim(coalesce(p_coupon_code, '')), '') is not null then
+    select * into v_coupon from public.coupon_quote(p_coupon_code, v_user, v_subtotal, true);
+    if v_coupon.o_error is not null or not exists (
+         select 1 from public.coupon_checks k
+         where k."userId" = v_user and k."couponId" = v_coupon.o_coupon_id
+           and k."checkedAt" > now() - interval '30 minutes') then
+      raise exception '%', case
+        when v_coupon.o_error is null or v_coupon.o_error = 'not_found'
+          then 'Please apply the coupon again.'
+        else v_coupon.o_error end;
+    end if;
+    v_discount := v_coupon.o_discount;
+    v_free_ship := v_coupon.o_free_shipping;
+    v_coupon_id := v_coupon.o_coupon_id;
+    v_coupon_code := v_coupon.o_code;
+  end if;
+
+  -- Shipping: Pakistan $6, free when the amount after discount is $100 or
+  -- more; other countries $25; a free-shipping coupon makes it $0.
   v_shipping := case
-    when v_address.country_code = 'PK' then case when v_subtotal >= 100 then 0 else 6 end
+    when v_free_ship then 0
+    when v_address.country_code = 'PK' then case when v_subtotal - v_discount >= 100 then 0 else 6 end
     else 25 end;
 
   insert into public.orders ("userId", "paymentMethod", "paymentExpiresAt",
-                             subtotal, "shippingFee", "taxAmount", total, "shippingAddress")
+                             subtotal, "shippingFee", "taxAmount", total, "shippingAddress",
+                             "couponCode", discount)
   values (v_user, p_payment_method,
           case when p_payment_method = 'card' then now() + interval '30 minutes' end,
-          v_subtotal, v_shipping, v_tax, v_subtotal + v_shipping + v_tax,
+          v_subtotal, v_shipping, v_tax, v_subtotal - v_discount + v_shipping + v_tax,
           jsonb_build_object(
             'name', v_address.name, 'phoneNumber', v_address."phoneNumber",
             'street', v_address.street, 'postalCode', v_address."postalCode",
             'city', v_address.city, 'state', v_address.state,
-            'country', v_address.country))
+            'country', v_address.country),
+          v_coupon_code, v_discount)
   returning id into v_order_id;
+
+  if v_coupon_id is not null then
+    insert into public.coupon_redemptions ("couponId", "userId", "orderId", discount)
+    values (v_coupon_id, v_user, v_order_id, v_discount);
+  end if;
 
   insert into public.order_items ("orderId", "productId", "variantId", title, image,
                                   attributes, "unitPrice", quantity)
@@ -1057,14 +1160,14 @@ revoke all on function public.limit_addresses() from public, anon, authenticated
 revoke all on function public.restock_order(uuid) from public, anon, authenticated;
 revoke all on function public.expire_unpaid_orders() from public, anon, authenticated;
 revoke all on function public.get_reservations() from public, anon;
-revoke all on function public.place_order(uuid, text) from public, anon;
+revoke all on function public.place_order(uuid, text, text) from public, anon;
 revoke all on function public.cancel_order(uuid) from public, anon;
 revoke all on function public.confirm_card_payment(text, boolean) from public, anon, authenticated;
 revoke all on function public.finish_refund(text, boolean) from public, anon, authenticated;
 revoke all on function public.record_gateway_refund(text) from public, anon, authenticated;
 
 grant execute on function public.get_reservations() to authenticated;
-grant execute on function public.place_order(uuid, text) to authenticated;
+grant execute on function public.place_order(uuid, text, text) to authenticated;
 grant execute on function public.cancel_order(uuid) to authenticated;
 grant execute on function public.expire_unpaid_orders() to service_role;
 grant execute on function public.confirm_card_payment(text, boolean) to service_role;
@@ -1082,4 +1185,500 @@ begin
                         'select public.expire_unpaid_orders()');
 exception when others then
   raise notice 'pg_cron is not available (%); skipping the every-minute job.', sqlerrm;
+end $$;
+
+
+-- ---------------------------------------------------------------------
+-- 8. COUPONS, NOTIFICATIONS AND ACCOUNT DATA RULES (final phase)
+-- Safe to run again.
+-- ---------------------------------------------------------------------
+
+-- Account data rules -----------------------------------------------------
+-- The same rules as the sign-up and profile forms. Existing values are
+-- cleaned first so the rules can be enforced for every row.
+alter table public.users drop constraint if exists users_format_check;
+update public.users set
+  "firstName" = public.clean_name_part("firstName"),
+  "lastName"  = public.clean_name_part("lastName"),
+  username    = public.clean_username(username, id),
+  "phoneNumber" = case when "phoneNumber" ~ '^\+?[0-9]{10,15}$' then "phoneNumber" else '' end,
+  "profilePicture" = case
+    when "profilePicture" ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/uploads/'
+      or "profilePicture" ~ '^https://[a-z0-9.-]+\.googleusercontent\.com/' then "profilePicture"
+    else '' end;
+alter table public.users add constraint users_format_check check (
+  ("firstName" = '' or "firstName" ~ '^[[:alpha:]]+([ ''.-]+[[:alpha:]]+)*\.?$')
+  and char_length("firstName") <= 30
+  and ("lastName" = '' or "lastName" ~ '^[[:alpha:]]+([ ''.-]+[[:alpha:]]+)*\.?$')
+  and char_length("lastName") <= 30
+  and username ~ '^[a-z][a-z0-9._]{2,29}$'
+  and ("phoneNumber" = '' or "phoneNumber" ~ '^\+?[0-9]{10,15}$')
+  and ("profilePicture" = ''
+       or "profilePicture" ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/uploads/'
+       or "profilePicture" ~ '^https://[a-z0-9.-]+\.googleusercontent\.com/')
+  and char_length(email) <= 254
+);
+
+-- Coupons ---------------------------------------------------------------
+-- Managed in the Supabase Table Editor (no admin screen yet). The app
+-- never reads this table directly: hidden codes must stay secret.
+create table if not exists public.coupons (
+  id               uuid primary key default gen_random_uuid(),
+  code             text not null unique check (code ~ '^[A-Z0-9]{3,20}$'),
+  description      text not null check (char_length(description) between 3 and 120),
+  "discountType"   text not null check ("discountType" in ('percent', 'fixed', 'shipping')),
+  value            numeric(10,2) not null default 0 check (value >= 0),
+  "maxDiscount"    numeric(10,2) check ("maxDiscount" > 0),
+  "minSubtotal"    numeric(10,2) not null default 0 check ("minSubtotal" >= 0),
+  "startsAt"       timestamptz not null default now(),
+  "expiresAt"      timestamptz,
+  "usageLimit"     integer check ("usageLimit" > 0),          -- all customers together
+  "perUserLimit"   integer not null default 1 check ("perUserLimit" > 0),
+  "firstOrderOnly" boolean not null default false,
+  "isPublic"       boolean not null default true,              -- shown in My Coupons
+  active           boolean not null default true,
+  created_at       timestamptz not null default now(),
+  check (("discountType" = 'percent' and value > 0 and value <= 100)
+      or ("discountType" = 'fixed' and value > 0)
+      or ("discountType" = 'shipping'))
+);
+
+-- One row per order that used a coupon. Cancelled orders do not count, so
+-- a cancelled order gives the coupon back.
+create table if not exists public.coupon_redemptions (
+  id         bigint generated always as identity primary key,
+  "couponId" uuid not null references public.coupons (id) on delete cascade,
+  "userId"   uuid not null references auth.users (id) on delete cascade,
+  "orderId"  uuid not null unique references public.orders (id) on delete cascade,
+  discount   numeric(10,2) not null check (discount >= 0),
+  created_at timestamptz not null default now()
+);
+create index if not exists coupon_redemptions_coupon_idx on public.coupon_redemptions ("couponId", "userId");
+
+-- Codes a customer checked successfully (place_order only accepts these,
+-- so codes cannot be guessed through place_order).
+create table if not exists public.coupon_checks (
+  "userId"    uuid not null references auth.users (id) on delete cascade,
+  "couponId"  uuid not null references public.coupons (id) on delete cascade,
+  "checkedAt" timestamptz not null default now(),
+  primary key ("userId", "couponId")
+);
+
+alter table public.orders
+  add column if not exists "couponCode" text,
+  add column if not exists discount numeric(10,2) not null default 0 check (discount >= 0);
+
+alter table public.coupons            enable row level security;
+alter table public.coupon_redemptions enable row level security;
+alter table public.coupon_checks      enable row level security;
+revoke all on public.coupons, public.coupon_redemptions, public.coupon_checks from anon, authenticated;
+
+-- Demo coupons (only added once; edit them in the Table Editor).
+insert into public.coupons (code, description, "discountType", value, "maxDiscount", "minSubtotal",
+                            "perUserLimit", "firstOrderOnly", "usageLimit", "expiresAt")
+values
+  ('WELCOME10', '10% off your first order (up to $15)', 'percent', 10, 15, 0, 1, true, null, null),
+  ('SAVE5', '$5 off orders from $50', 'fixed', 5, null, 50, 3, false, null, null),
+  ('BIG20', '20% off orders from $150 (up to $40)', 'percent', 20, 40, 150, 1, false, 100, null),
+  ('FREESHIP', 'Free shipping on orders from $40', 'shipping', 0, null, 40, 2, false, null, now() + interval '90 days')
+on conflict (code) do nothing;
+
+-- The products total of a customer's cart (same prices as place_order).
+create or replace function public.cart_subtotal(p_user uuid)
+returns numeric
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum(c.quantity * (case
+           when v.id is not null then
+             case when v."salePrice" is not null and v."salePrice" < v.price then v."salePrice" else v.price end
+           else
+             case when p."salePrice" is not null and p."salePrice" < p.price then p."salePrice" else p.price end
+         end)), 0)::numeric(10,2)
+  from public.cart_items c
+  join public.products p on p.id = c."productId"
+  left join public.product_variants v on v.id = c."variantId"
+  where c."userId" = p_user;
+$$;
+
+-- Is a coupon usable by this customer for this subtotal, and how much off?
+-- o_error is null when it can be used, 'not_found' for an unknown code,
+-- otherwise a message for the customer. p_lock locks the coupon row so two
+-- orders cannot both take its last use.
+create or replace function public.coupon_quote(
+  p_code text, p_user uuid, p_subtotal numeric, p_lock boolean default false,
+  out o_coupon_id uuid, out o_code text, out o_description text,
+  out o_discount numeric, out o_free_shipping boolean, out o_error text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  c public.coupons%rowtype;
+  v_used integer;
+begin
+  o_discount := 0;
+  o_free_shipping := false;
+  if p_lock then
+    select * into c from public.coupons cc where cc.code = upper(trim(coalesce(p_code, ''))) for update;
+  else
+    select * into c from public.coupons cc where cc.code = upper(trim(coalesce(p_code, '')));
+  end if;
+  if not found or not c.active then
+    o_error := 'not_found';
+    return;
+  end if;
+  o_coupon_id := c.id;
+  o_code := c.code;
+  o_description := c.description;
+
+  if c."startsAt" > now() then
+    o_error := 'This coupon is not active yet.'; return;
+  end if;
+  if c."expiresAt" is not null and c."expiresAt" <= now() then
+    o_error := 'This coupon has expired.'; return;
+  end if;
+  if c."usageLimit" is not null then
+    select count(*) into v_used from public.coupon_redemptions r
+      join public.orders o on o.id = r."orderId"
+      where r."couponId" = c.id and o.status <> 'cancelled';
+    if v_used >= c."usageLimit" then
+      o_error := 'This coupon has been fully used.'; return;
+    end if;
+  end if;
+  select count(*) into v_used from public.coupon_redemptions r
+    join public.orders o on o.id = r."orderId"
+    where r."couponId" = c.id and r."userId" = p_user and o.status <> 'cancelled';
+  if v_used >= c."perUserLimit" then
+    o_error := case when c."perUserLimit" = 1 then 'You have already used this coupon.'
+                    else format('You have already used this coupon %s times.', c."perUserLimit") end;
+    return;
+  end if;
+  if c."firstOrderOnly" and exists (
+       select 1 from public.orders o where o."userId" = p_user and o.status <> 'cancelled') then
+    o_error := 'This coupon is only for your first order.'; return;
+  end if;
+  if p_subtotal < c."minSubtotal" then
+    o_error := format('Add items worth $%s or more to use this coupon.', to_char(c."minSubtotal", 'FM999990.00'));
+    return;
+  end if;
+
+  if c."discountType" = 'percent' then
+    o_discount := round(p_subtotal * c.value / 100, 2);
+    if c."maxDiscount" is not null then o_discount := least(o_discount, c."maxDiscount"); end if;
+  elsif c."discountType" = 'fixed' then
+    o_discount := c.value;
+  else
+    o_free_shipping := true;
+  end if;
+  o_discount := greatest(least(o_discount, p_subtotal), 0);
+end;
+$$;
+
+-- Checkout "Apply" button: checks a code for the signed-in customer's cart.
+-- After 5 wrong codes in 10 minutes, no code is checked for 10 minutes.
+-- Returns {ok, code, description, discount, freeShipping, subtotal,
+-- shipping, total} or {ok: false, error}.
+create or replace function public.check_coupon(p_code text, p_address_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user     uuid := auth.uid();
+  v_code     text := upper(trim(coalesce(p_code, '')));
+  v_subtotal numeric(10,2);
+  v_domestic boolean := true;
+  v_shipping numeric(10,2);
+  v_lock     record;
+  q          record;
+begin
+  if v_user is null then
+    return jsonb_build_object('ok', false, 'error', 'Please log in again.');
+  end if;
+
+  -- One coupon check at a time per customer: requests sent at the same
+  -- moment wait for each other, so every wrong code is counted before the
+  -- next check reads the count (no extra guesses in a burst).
+  perform pg_advisory_xact_lock(hashtextextended('coupon-check:' || v_user::text, 0));
+
+  select hits, "windowStart" into v_lock from public.rate_limits
+    where "userId" = v_user and bucket = 'coupon-wrong';
+  if found and v_lock."windowStart" > now() - interval '10 minutes' and v_lock.hits >= 5 then
+    return jsonb_build_object('ok', false, 'error',
+      'Too many wrong coupon codes. Please try again in 10 minutes.');
+  end if;
+
+  if v_code !~ '^[A-Z0-9]{3,20}$' then
+    perform public.hit_rate_limit(v_user, 'coupon-wrong', 5, 600);
+    return jsonb_build_object('ok', false, 'error', 'This coupon code is not valid.');
+  end if;
+
+  v_subtotal := public.cart_subtotal(v_user);
+  if v_subtotal <= 0 then
+    return jsonb_build_object('ok', false, 'error', 'Your cart is empty.');
+  end if;
+
+  select * into q from public.coupon_quote(v_code, v_user, v_subtotal, false);
+  if q.o_error = 'not_found' then
+    perform public.hit_rate_limit(v_user, 'coupon-wrong', 5, 600);
+    return jsonb_build_object('ok', false, 'error', 'This coupon code is not valid.');
+  elsif q.o_error is not null then
+    return jsonb_build_object('ok', false, 'error', q.o_error);
+  end if;
+
+  insert into public.coupon_checks ("userId", "couponId", "checkedAt")
+  values (v_user, q.o_coupon_id, now())
+  on conflict ("userId", "couponId") do update set "checkedAt" = excluded."checkedAt";
+
+  if p_address_id is not null then
+    select coalesce(a.country_code = 'PK', true) into v_domestic
+      from public.addresses a where a.id = p_address_id and a."userId" = v_user;
+    v_domestic := coalesce(v_domestic, true);
+  end if;
+  v_shipping := case
+    when q.o_free_shipping then 0
+    when v_domestic then case when v_subtotal - q.o_discount >= 100 then 0 else 6 end
+    else 25 end;
+
+  return jsonb_build_object(
+    'ok', true, 'code', q.o_code, 'description', q.o_description,
+    'discount', q.o_discount, 'freeShipping', q.o_free_shipping,
+    'subtotal', v_subtotal, 'shipping', v_shipping,
+    'total', v_subtotal - q.o_discount + v_shipping);
+end;
+$$;
+
+-- My Coupons: the public coupons with this customer's status.
+create or replace function public.my_coupons()
+returns table (code text, description text, "discountType" text, value numeric,
+               "maxDiscount" numeric, "minSubtotal" numeric, "expiresAt" timestamptz, status text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  c public.coupons%rowtype;
+  v_used integer;
+  v_total integer;
+begin
+  if v_user is null then return; end if;
+  for c in
+    select * from public.coupons cc
+    where cc.active and cc."isPublic" and cc."startsAt" <= now()
+      and (cc."expiresAt" is null or cc."expiresAt" > now())
+    order by cc.created_at
+  loop
+    select count(*) filter (where r."userId" = v_user), count(*) into v_used, v_total
+      from public.coupon_redemptions r join public.orders o on o.id = r."orderId"
+      where r."couponId" = c.id and o.status <> 'cancelled';
+    code := c.code; description := c.description; "discountType" := c."discountType";
+    value := c.value; "maxDiscount" := c."maxDiscount"; "minSubtotal" := c."minSubtotal";
+    "expiresAt" := c."expiresAt";
+    status := case
+      when v_used >= c."perUserLimit" then 'used'
+      when c."usageLimit" is not null and v_total >= c."usageLimit" then 'fully_used'
+      when c."firstOrderOnly" and exists (select 1 from public.orders o
+             where o."userId" = v_user and o.status <> 'cancelled') then 'first_order_only'
+      else 'available' end;
+    return next;
+  end loop;
+end;
+$$;
+
+revoke all on function public.cart_subtotal(uuid) from public, anon, authenticated;
+revoke all on function public.coupon_quote(text, uuid, numeric, boolean) from public, anon, authenticated;
+revoke all on function public.check_coupon(text, uuid) from public, anon;
+revoke all on function public.my_coupons() from public, anon;
+grant execute on function public.check_coupon(text, uuid) to authenticated;
+grant execute on function public.my_coupons() to authenticated;
+
+-- Notifications ---------------------------------------------------------
+-- Every order change creates a notification (in-app list) and, if the
+-- customer wants, an email (sent by supabase/functions/notify via Brevo).
+alter table public.users add column if not exists "emailNotifications" boolean not null default true;
+grant update ("emailNotifications") on public.users to authenticated;
+
+create table if not exists public.notifications (
+  id              bigint generated always as identity primary key,
+  "userId"        uuid not null references auth.users (id) on delete cascade,
+  "orderId"       uuid references public.orders (id) on delete cascade,
+  kind            text not null check (kind in ('order_placed', 'payment_received', 'order_shipped',
+                    'order_delivered', 'order_cancelled', 'payment_refunded')),
+  title           text not null,
+  body            text not null,
+  "readAt"        timestamptz,
+  "emailStatus"   text not null default 'pending'
+                  check ("emailStatus" in ('pending', 'sending', 'sent', 'skipped', 'failed')),
+  "emailAttempts" integer not null default 0,
+  created_at      timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on public.notifications ("userId", created_at desc);
+create index if not exists notifications_pending_idx on public.notifications (created_at)
+  where "emailStatus" in ('pending', 'sending');
+
+alter table public.notifications enable row level security;
+revoke all on public.notifications from anon, authenticated;
+drop policy if exists "Own notifications" on public.notifications;
+create policy "Own notifications" on public.notifications for select to authenticated
+  using ((select auth.uid()) = "userId");
+drop policy if exists "Mark own notifications read" on public.notifications;
+create policy "Mark own notifications read" on public.notifications for update to authenticated
+  using ((select auth.uid()) = "userId") with check ((select auth.uid()) = "userId");
+grant select on public.notifications to authenticated;
+grant update ("readAt") on public.notifications to authenticated;
+grant select, insert, update, delete on public.notifications to service_role;
+
+create or replace function public.notify_order_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_kind  text;
+  v_title text;
+  v_body  text;
+  v_total text := '$' || to_char(new.total, 'FM999990.00');
+  v_email boolean;
+begin
+  if tg_op = 'INSERT' then
+    v_kind := 'order_placed';
+    v_title := format('Order #%s placed', new."orderNumber");
+    v_body := case when new."paymentMethod" = 'card'
+      then format('Please complete your card payment of %s within 30 minutes.', v_total)
+      else format('Thank you! Please pay %s in cash when your order is delivered.', v_total) end;
+  elsif new."paymentStatus" is distinct from old."paymentStatus" and new."paymentStatus" = 'paid' then
+    v_kind := 'payment_received';
+    v_title := format('Payment received for order #%s', new."orderNumber");
+    v_body := format('We received your card payment of %s and are preparing your order.', v_total);
+  elsif new."paymentStatus" is distinct from old."paymentStatus" and new."paymentStatus" = 'refunded' then
+    v_kind := 'payment_refunded';
+    v_title := format('Refund for order #%s', new."orderNumber");
+    v_body := format('Your payment of %s was refunded to your card. Banks usually show it within 5-10 business days.', v_total);
+  elsif new.status is distinct from old.status and new.status = 'shipped' then
+    v_kind := 'order_shipped';
+    v_title := format('Order #%s is on its way', new."orderNumber");
+    v_body := 'Your order has been shipped and will arrive soon.';
+  elsif new.status is distinct from old.status and new.status = 'delivered' then
+    v_kind := 'order_delivered';
+    v_title := format('Order #%s delivered', new."orderNumber");
+    v_body := 'Your order has been delivered. Thank you for shopping with T-Store!';
+  elsif new.status is distinct from old.status and new.status = 'cancelled' then
+    v_kind := 'order_cancelled';
+    v_title := format('Order #%s cancelled', new."orderNumber");
+    v_body := case when new."paymentMethod" = 'card' and new."paymentStatus" = 'unpaid'
+      then 'Your order was cancelled because it was not paid in time, or at your request. Its items are back on sale.'
+      else 'Your order was cancelled.' end;
+  else
+    return new;
+  end if;
+
+  select u."emailNotifications" into v_email from public.users u where u.id = new."userId";
+  insert into public.notifications ("userId", "orderId", kind, title, body, "emailStatus")
+  values (new."userId", new.id, v_kind, v_title, v_body,
+          case when coalesce(v_email, true) then 'pending' else 'skipped' end);
+  return new;
+end;
+$$;
+revoke all on function public.notify_order_change() from public, anon, authenticated;
+drop trigger if exists orders_notify on public.orders;
+create trigger orders_notify after insert or update of status, "paymentStatus" on public.orders
+  for each row execute function public.notify_order_change();
+
+-- Server only: take up to p_limit pending emails to send (each once).
+create or replace function public.claim_notifications(p_limit integer default 20)
+returns table (id bigint, email text, "firstName" text, title text, body text, "orderNumber" bigint, total numeric)
+language sql
+security definer
+set search_path = ''
+as $$
+  with picked as (
+    select n.id, n."userId" from public.notifications n
+    where (n."emailStatus" = 'pending'
+           or (n."emailStatus" = 'sending' and n.created_at < now() - interval '10 minutes'))
+      and n."emailAttempts" < 3 and n.created_at > now() - interval '2 days'
+    order by n.created_at
+    limit greatest(1, least(p_limit, 50))
+    for update skip locked
+  ), claimed as (
+    -- customers who switched emails off: mark as skipped instead
+    update public.notifications n
+       set "emailStatus" = case when u."emailNotifications" then 'sending' else 'skipped' end,
+           "emailAttempts" = n."emailAttempts" + 1
+      from picked join public.users u on u.id = picked."userId"
+     where n.id = picked.id
+    returning n.id, n."userId", n."orderId", n.title, n.body, n."emailStatus"
+  )
+  select c.id, u.email, u."firstName", c.title, c.body, o."orderNumber", o.total
+  from claimed c
+  join public.users u on u.id = c."userId"
+  left join public.orders o on o.id = c."orderId"
+  where c."emailStatus" = 'sending';
+$$;
+revoke all on function public.claim_notifications(integer) from public, anon, authenticated;
+grant execute on function public.claim_notifications(integer) to service_role;
+
+-- Every minute: if emails are waiting, call the notify function. Its
+-- address and a shared secret are kept in Supabase Vault (created here
+-- once; the same secret goes into the function's NOTIFY_SECRET setting).
+do $$
+begin
+  create extension if not exists pg_net;
+exception when others then
+  raise notice 'pg_net is not available (%); emails will not be sent automatically.', sqlerrm;
+end $$;
+
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'notify_secret') then
+    perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+                                'notify_secret', 'Shared secret for the notify function');
+  end if;
+  if not exists (select 1 from vault.secrets where name = 'notify_url') then
+    perform vault.create_secret('https://ktsuuajlwuuxgohckncq.supabase.co/functions/v1/notify',
+                                'notify_url', 'Address of the notify function');
+  end if;
+exception when others then
+  raise notice 'Vault is not available (%); emails will not be sent automatically.', sqlerrm;
+end $$;
+
+create or replace function public.send_pending_notifications()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url    text;
+  v_secret text;
+begin
+  if not exists (select 1 from public.notifications
+                 where "emailStatus" in ('pending', 'sending') and "emailAttempts" < 3
+                   and created_at > now() - interval '2 days') then
+    return;
+  end if;
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'notify_url';
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'notify_secret';
+  if v_url is null or v_secret is null then return; end if;
+  perform net.http_post(
+    url := v_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', v_secret),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 10000);
+end;
+$$;
+revoke all on function public.send_pending_notifications() from public, anon, authenticated;
+
+do $$
+begin
+  perform cron.unschedule(jobid) from cron.job where jobname = 'send-order-emails';
+  perform cron.schedule('send-order-emails', '* * * * *', 'select public.send_pending_notifications()');
+exception when others then
+  raise notice 'pg_cron is not available (%); emails will not be sent automatically.', sqlerrm;
 end $$;

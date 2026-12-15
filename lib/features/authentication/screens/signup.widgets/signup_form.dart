@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/features/authentication/controllers/sign_up/signup_controller.dart';
 import 'package:e_commerce/features/authentication/screens/signup.widgets/terms_and_conditions_checkbox.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
@@ -28,7 +29,9 @@ class TSignUpForm extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: controller.firstName,
-                  validator: (value) => TValidator.validateEmptyText('First Name', value),
+                  inputFormatters: TInputFormatters.namePart,
+                  textCapitalization: TextCapitalization.words,
+                  validator: (value) => TValidator.validateNamePart('First name', value),
                   decoration: const InputDecoration(
                     labelText: TTexts.firstName,
                     prefixIcon: Icon(Iconsax.user),
@@ -39,7 +42,9 @@ class TSignUpForm extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: controller.lastName,
-                  validator: (value) => TValidator.validateEmptyText('Last Name', value),
+                  inputFormatters: TInputFormatters.namePart,
+                  textCapitalization: TextCapitalization.words,
+                  validator: (value) => TValidator.validateNamePart('Last name', value),
                   decoration: const InputDecoration(
                     labelText: TTexts.lastName,
                     prefixIcon: Icon(Iconsax.user),
@@ -51,7 +56,8 @@ class TSignUpForm extends StatelessWidget {
           const SizedBox(height: TSizes.spaceBtwInputFields),
           TextFormField(
             controller: controller.userName,
-            validator: (value) => TValidator.validateEmptyText('User Name', value),
+            inputFormatters: TInputFormatters.username,
+            validator: (value) => TValidator.validateUsername(value),
             decoration: const InputDecoration(
               labelText: TTexts.username,
               prefixIcon: Icon(Iconsax.user_edit),
@@ -60,6 +66,8 @@ class TSignUpForm extends StatelessWidget {
           const SizedBox(height: TSizes.spaceBtwInputFields),
           TextFormField(
             controller: controller.email,
+            keyboardType: TextInputType.emailAddress,
+            inputFormatters: TInputFormatters.email,
             validator: (value) => TValidator.validateEmail(value),
             decoration: const InputDecoration(
               labelText: TTexts.email,
@@ -69,9 +77,12 @@ class TSignUpForm extends StatelessWidget {
           const SizedBox(height: TSizes.spaceBtwInputFields),
           TextFormField(
             controller: controller.phoneNumber,
+            keyboardType: TextInputType.phone,
+            inputFormatters: TInputFormatters.phone,
             validator: (value) => TValidator.validatePhoneNumber(value),
             decoration: const InputDecoration(
               labelText: TTexts.phoneNo,
+              hintText: '0300 1234567 or +44 7400 123456',
               prefixIcon: Icon(Iconsax.call),
             ),
           ),
@@ -79,6 +90,7 @@ class TSignUpForm extends StatelessWidget {
           Obx(
             ()=> TextFormField(
               controller: controller.password,
+              inputFormatters: TInputFormatters.password,
               validator: (value) => TValidator.validatePassword(value),
               obscureText: controller.hidePassword.value,
               decoration: InputDecoration(

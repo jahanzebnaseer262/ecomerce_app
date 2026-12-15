@@ -1,3 +1,4 @@
+import 'package:e_commerce/features/shop/controllers/coupon_controller.dart';
 import 'package:e_commerce/common/widgets/widgets_login_signup/Success/success_screen.dart';
 import 'package:e_commerce/data/repositries/orders/order_repository.dart';
 import 'package:e_commerce/features/authentication/screens/bottom_navigation.dart';
@@ -70,10 +71,13 @@ class OrderController extends GetxController {
     try {
       isPlacing.value = true;
       TFullScreenLoader.openLoadingDialog('Placing your order...', TImages.dockerAnimation);
-      final order = await repository.placeOrder(address.id, paymentMethod: paymentMethod.value);
+      final coupon = CouponController.instance;
+      final order = await repository.placeOrder(address.id,
+          paymentMethod: paymentMethod.value, couponCode: coupon.applied.value?.code);
       TFullScreenLoader.stopLoading();
 
       cart.clearAfterOrder();
+      coupon.remove();
       orders.insert(0, order);
 
       if (order.isCard) {
@@ -92,6 +96,10 @@ class OrderController extends GetxController {
     } catch (e) {
       TFullScreenLoader.stopLoading();
       if (!ReservationController.showIfReservedMessage(_message(e))) _showError(e);
+      // A coupon that can no longer be used is removed (the message says why)
+      if (CouponController.instance.applied.value != null && _message(e).toLowerCase().contains('coupon')) {
+        CouponController.instance.remove();
+      }
       // Prices or stock may have changed: show the cart as it is now
       await cart.fetchCart();
     } finally {

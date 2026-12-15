@@ -37,6 +37,12 @@ check out with Cash on Delivery or a card, and follow your orders. It runs on An
 - Unpaid card orders are cancelled automatically and their items go back on sale
 - A payment that arrives for a cancelled or already paid order is refunded automatically
 - My Orders with status, payment status, Pay Now, and cancelling a pending order
+- **Coupons**: percentage, fixed and free-shipping codes with minimum order, maximum discount, dates,
+  usage limits and first-order-only rules; the discount is always calculated on the server; My Coupons
+  lists them; at most 5 wrong codes per 10 minutes
+- **Notifications**: every order change appears in Profile > Notifications and, if the customer wants,
+  as an email (sent through Brevo)
+- Help & Support (FAQ and contact), Terms of Use, app version
 
 ---
 
@@ -113,6 +119,7 @@ a free [Safepay sandbox account](https://sandbox.api.getsafepay.com/dashboard/re
    ```bash
    npx supabase functions deploy payments --remote=<project-ref> --use-api
    npx supabase functions deploy safepay-webhook --remote=<project-ref> --use-api --no-verify-jwt
+   npx supabase functions deploy payment-return --remote=<project-ref> --use-api --no-verify-jwt
    ```
 3. Safepay: **Developers -> Endpoints -> Add an endpoint**
    `https://<project-ref>.supabase.co/functions/v1/safepay-webhook`, subscribed to
@@ -137,11 +144,19 @@ a free [Safepay sandbox account](https://sandbox.api.getsafepay.com/dashboard/re
    and `http://localhost:8093/**` as redirect URLs.
 4. Put the web client ID (public) in `supabase_config.dart` -> `googleWebClientId`.
 
-### 6. Run and build
+### 6. Order emails (optional)
+1. Brevo: **SMTP & API -> API Keys** -> create a key. Supabase **Edge Functions -> Secrets**: add
+   `BREVO_API_KEY`, `NOTIFY_SENDER_EMAIL` (a sender verified in Brevo) and `NOTIFY_SITE_URL` (your site).
+2. SQL Editor: `select decrypted_secret from vault.decrypted_secrets where name = 'notify_secret';`
+   and add that value as the secret `NOTIFY_SECRET`.
+3. Deploy: `npx supabase functions deploy notify --remote=<project-ref> --use-api --no-verify-jwt`
+4. Coupons are managed in the Table Editor (`coupons` table).
+
+### 7. Run and build
 ```bash
 flutter pub get
 flutter run -d chrome                                   # try it in the browser
-flutter build web --release --no-tree-shake-icons       # web version in build/web
+flutter build web --release --no-tree-shake-icons --pwa-strategy=none   # web version in build/web (no offline cache, so visitors always get the latest version)
 flutter build apk --release --no-tree-shake-icons       # Android APK
 ```
 To host the web version, upload the `build/web` folder to any static host (this project uses Cloudflare;

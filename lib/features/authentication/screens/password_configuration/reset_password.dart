@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/features/authentication/screens/password_configuration/forgot_password.dart';
 import 'package:e_commerce/utils/helpers/helper_functions.dart';
 import 'package:e_commerce/utils/validators/validation.dart';
@@ -62,6 +63,7 @@ class ResetPassword extends StatelessWidget {
                     TextFormField(
                       controller: controller.code,
                       keyboardType: TextInputType.number,
+                      inputFormatters: TInputFormatters.code,
                       maxLength: 10,
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Iconsax.password_check),
@@ -74,6 +76,7 @@ class ResetPassword extends StatelessWidget {
                     Obx(
                       () => TextFormField(
                         controller: controller.newPassword,
+                        inputFormatters: TInputFormatters.password,
                         obscureText: controller.hidePassword.value,
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Iconsax.password_check),

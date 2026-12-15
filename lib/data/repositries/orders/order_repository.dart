@@ -1,3 +1,4 @@
+import 'package:e_commerce/features/shop/models/coupon_model.dart';
 import 'package:e_commerce/features/shop/models/order_model.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -60,10 +61,13 @@ class OrderRepository extends GetxController {
 
   ///Turn the cart into an order delivered to the given address,
   ///paid by 'cod' (cash on delivery) or 'card'. Returns the new order.
-  Future<OrderModel> placeOrder(String addressId, {String paymentMethod = 'cod'}) async {
+  Future<OrderModel> placeOrder(String addressId, {String paymentMethod = 'cod', String? couponCode}) async {
     try {
-      final orderId = await supaBase.rpc('place_order',
-          params: {'p_address_id': addressId, 'p_payment_method': paymentMethod});
+      final orderId = await supaBase.rpc('place_order', params: {
+        'p_address_id': addressId,
+        'p_payment_method': paymentMethod,
+        if (couponCode != null) 'p_coupon_code': couponCode,
+      });
       return await getOrder(orderId as String);
     } on PostgrestException catch (e) {
       // Messages from place_order are written for customers
@@ -81,6 +85,30 @@ class OrderRepository extends GetxController {
       throw Exception(_customerMessage(e, 'Could not cancel the order. Please try again.'));
     } catch (e) {
       throw Exception('Could not cancel the order. Please try again.');
+    }
+  }
+
+  /// Check a coupon for the signed-in customer's cart (server-side rules,
+  /// at most 5 wrong codes per 10 minutes). Returns the server's answer.
+  Future<Map<String, dynamic>> checkCoupon(String code, String? addressId) async {
+    try {
+      final result = await supaBase.rpc('check_coupon', params: {
+        'p_code': code,
+        'p_address_id': addressId,
+      });
+      return Map<String, dynamic>.from(result as Map);
+    } catch (e) {
+      throw Exception('Could not check the coupon. Please try again.');
+    }
+  }
+
+  /// Public coupons with this customer's status (My Coupons).
+  Future<List<CouponModel>> getMyCoupons() async {
+    try {
+      final rows = await supaBase.rpc('my_coupons');
+      return (rows as List).whereType<Map<String, dynamic>>().map(CouponModel.fromJson).toList();
+    } catch (e) {
+      throw Exception('Could not load your coupons. Please try again.');
     }
   }
 

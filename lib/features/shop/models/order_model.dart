@@ -49,6 +49,8 @@ class OrderModel {
   /// Card orders: must be paid before this time, or they are cancelled.
   final DateTime? paymentExpiresAt;
   final double subtotal;
+  final String? couponCode;
+  final double discount;
   final double shippingFee;
   final double taxAmount;
   final double total;
@@ -64,6 +66,8 @@ class OrderModel {
     required this.paymentStatus,
     this.paymentExpiresAt,
     required this.subtotal,
+    this.couponCode,
+    this.discount = 0,
     required this.shippingFee,
     required this.taxAmount,
     required this.total,
@@ -117,6 +121,8 @@ class OrderModel {
         paymentStatus: paymentStatus ?? this.paymentStatus,
         paymentExpiresAt: paymentExpiresAt ?? this.paymentExpiresAt,
         subtotal: subtotal,
+        couponCode: couponCode,
+        discount: discount,
         shippingFee: shippingFee,
         taxAmount: taxAmount,
         total: total,
@@ -136,6 +142,8 @@ class OrderModel {
         paymentStatus: json['paymentStatus'] ?? 'unpaid',
         paymentExpiresAt: DateTime.tryParse(json['paymentExpiresAt'] ?? '')?.toLocal(),
         subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
+        couponCode: json['couponCode'],
+        discount: (json['discount'] as num?)?.toDouble() ?? 0,
         shippingFee: (json['shippingFee'] as num?)?.toDouble() ?? 0,
         taxAmount: (json['taxAmount'] as num?)?.toDouble() ?? 0,
         total: (json['total'] as num?)?.toDouble() ?? 0,

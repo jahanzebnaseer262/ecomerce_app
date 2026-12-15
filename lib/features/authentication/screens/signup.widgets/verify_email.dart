@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 
 import 'package:e_commerce/data/repositries/authentication/authentication_repositry.dart';
 import 'package:e_commerce/features/authentication/controllers/sign_up/verify_email_controller.dart';
@@ -73,6 +74,7 @@ class VerifyEmailScreen extends StatelessWidget {
                 child: TextFormField(
                   controller: controller.code,
                   keyboardType: TextInputType.number,
+                  inputFormatters: TInputFormatters.code,
                   textAlign: TextAlign.center,
                   maxLength: 10,
                   decoration: const InputDecoration(

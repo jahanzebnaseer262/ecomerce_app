@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/utils/validators/validation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -26,6 +27,8 @@ class LoginForm extends StatelessWidget {
             //Email
             TextFormField(
               controller: controller.email,
+              keyboardType: TextInputType.emailAddress,
+              inputFormatters: TInputFormatters.email,
               decoration: const InputDecoration(
                   prefixIcon: Icon(Iconsax.direct_right),
                   labelText: TTexts.email),
@@ -37,6 +40,7 @@ class LoginForm extends StatelessWidget {
             Obx(
               () => TextFormField(
                 controller: controller.password,
+                inputFormatters: TInputFormatters.password,
                 obscureText: controller.hidePassword.value,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Iconsax.password_check),
@@ -50,8 +54,7 @@ class LoginForm extends StatelessWidget {
                             : Iconsax.eye,
                       )),
                 ),
-                validator: (value) =>
-                    TValidator.validateEmptyText('Password', value),
+                validator: (value) => TValidator.validateLoginPassword(value),
               ),
             ),
             const SizedBox(

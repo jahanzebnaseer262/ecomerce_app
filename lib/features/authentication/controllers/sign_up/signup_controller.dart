@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/validators/validation.dart';
 import 'package:e_commerce/features/authentication/screens/signup.widgets/verify_email.dart';
 import 'package:e_commerce/utils/network_manager/network_manager.dart';
 import 'package:e_commerce/utils/popups/full_screen_loader.dart';
@@ -48,13 +49,13 @@ class SignUpController extends GetxController {
       // the sign-up request and a database trigger creates the 'users' row,
       // so it works even before the email is confirmed (supabase/setup.sql).
       final String? userId = await AuthenticationRepository.instance.signUpUser(
-        email: email.text.trim(),
-        password: password.text.trim(),
+        email: email.text.trim().toLowerCase(),
+        password: password.text,
         profileData: {
-          'firstName': firstName.text.trim(),
-          'lastName': lastName.text.trim(),
-          'username': userName.text.trim(),
-          'phoneNumber': phoneNumber.text.trim(),
+          'firstName': firstName.text.trim().replaceAll(RegExp(r'\s+'), ' '),
+          'lastName': lastName.text.trim().replaceAll(RegExp(r'\s+'), ' '),
+          'username': userName.text.trim().toLowerCase(),
+          'phoneNumber': TValidator.normalizeAccountPhone(phoneNumber.text),
         },
       );
 

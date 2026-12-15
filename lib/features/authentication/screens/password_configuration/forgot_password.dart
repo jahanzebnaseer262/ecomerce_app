@@ -1,3 +1,4 @@
+import 'package:e_commerce/utils/formatters/input_formatters.dart';
 import 'package:e_commerce/data/repositries/authentication/authentication_repositry.dart';
 import 'package:e_commerce/features/authentication/screens/login/login.dart';
 import 'package:e_commerce/features/authentication/screens/password_configuration/reset_password.dart';
@@ -35,6 +36,7 @@ Form(
   child: TextFormField(
     controller: controller.email,
     keyboardType: TextInputType.emailAddress,
+    inputFormatters: TInputFormatters.email,
     decoration: const InputDecoration(
   labelText: TTexts.email,
       prefixIcon: Icon(Iconsax.direct_right)
