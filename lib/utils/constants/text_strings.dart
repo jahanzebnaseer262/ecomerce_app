@@ -7,7 +7,7 @@ class TTexts {
 
   /// Shop contact address shown in Help & Support
   /// (also in web/privacy.html and web/terms.html).
-  static const String supportEmail = "tstoresupport@gmail.com";
+  static const String supportEmail = "tstoresupport1@gmail.com";
 
   // -- GLOBAL Texts
   static const String and = "and";
