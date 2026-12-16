@@ -3,7 +3,7 @@
 An online shop app built with **Flutter** and **Supabase**: browse products, save favourites, fill a cart,
 check out with Cash on Delivery or a card, and follow your orders. It runs on Android and in the browser.
 
-**Live demo:** https://t-store.sardarmohtasim85.workers.dev/
+**Live demo:** https://t-store.tstore-shop.workers.dev/
 
 > Card payments run in **Safepay's sandbox (test mode)**: no real money is ever charged.
 > Use the test card `4456 5300 0000 1005` (any future expiry, any CVV) for a successful payment,
