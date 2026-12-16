@@ -57,8 +57,8 @@ class TTexts {
   static const String signupTitle = "Let’s create your account";
   static const String forgetPasswordTitle = "Forget password";
   static const String forgetPasswordSubTitle = "Don’t worry sometimes people can forget too, enter your email and we will send you a password reset code.";
-  static const String changeYourPasswordTitle = "Password Reset Email Sent";
-  static const String changeYourPasswordSubTitle = "Your Account Security is Our Priority! Enter the code we emailed you and choose a new password.";
+  static const String changeYourPasswordTitle = "Password Reset Code Sent";
+  static const String changeYourPasswordSubTitle = "Your Account Security is Our Priority! Enter the code we sent to your email and choose a new password.";
   static const String confirmEmail = "Verify your email address!";
   static const String confirmEmailSubTitle = "Congratulations! Your Account Awaits: Enter the code we emailed you to Start Shopping and Experience a World of Unrivaled Deals and Personalized Offers.";
   static const String emailNotReceivedMessage = "Didn’t get the email? Check your junk/spam or resend it.";

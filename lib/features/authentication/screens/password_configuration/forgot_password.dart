@@ -84,8 +84,8 @@ class ForgetPasswordController extends GetxController {
       TFullScreenLoader.stopLoading();
 
       TLoaders.successSnackBar(
-          title: 'Email sent',
-          message: 'Check your inbox for the password reset code.');
+          title: 'Code sent',
+          message: 'Check your inbox for your password reset code.');
       Get.to(() => ResetPassword(email: email.text.trim()));
     } catch (e) {
       TFullScreenLoader.stopLoading();

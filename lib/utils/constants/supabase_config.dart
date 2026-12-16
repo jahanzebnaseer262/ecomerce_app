@@ -16,7 +16,7 @@ class SupabaseConfig {
   /// Address of the hosted web version (no slash at the end). Phones are
   /// sent to its payment_complete.html page after paying, which offers a
   /// "Return to T-Store" button that opens the app again.
-  static const String webAppUrl = 'https://t-store.sardarmohtasim85.workers.dev';
+  static const String webAppUrl = 'https://t-store.tstore-shop.workers.dev';
 
   /// Cloudflare Turnstile (bot protection on sign-up, login and code
   /// emails): the widget's public "Site Key". Its secret key goes only into
@@ -24,7 +24,7 @@ class SupabaseConfig {
   /// Local test builds can pass --dart-define=TURNSTILE_SITE_KEY= (empty) to
   /// skip the check; this only works while CAPTCHA is switched off in Supabase.
   static const String turnstileSiteKey =
-      String.fromEnvironment('TURNSTILE_SITE_KEY', defaultValue: '0x4AAAAAAGqjtUmKQTjN7Eq9');
+      String.fromEnvironment('TURNSTILE_SITE_KEY', defaultValue: '0x4AAAAAAGyflZcpd1fnxR54');
 
   static const String url = 'https://ktsuuajlwuuxgohckncq.supabase.co';
   static const String anonKey =
